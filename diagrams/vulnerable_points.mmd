@@ -1,0 +1,48 @@
+%% =====================================================================
+%% MAPA DE VULNERABILIDADES — Estado del esquema FUENTE (antes de hardening)
+%% Render: VSCode + extensión Mermaid, o https://mermaid.live
+%% Las cajas en rojo son los puntos críticos detectados por la auditoría.
+%% =====================================================================
+flowchart TB
+
+    subgraph App["Capa de Aplicación (CLIENTE)"]
+        APP[App / API]
+        QUERY[Query Builder Inseguro]
+    end
+
+    subgraph DB["MariaDB — esquema INICIAL"]
+        USR[(usuarios)]
+        COR[(correos)]
+        MAC[(mac_equipos)]
+        CON[(contratos_usuario)]
+        EQI[(equipos)]
+        VLN[(tipo_vlans)]
+        SW[(switches)]
+        FK[(FKs sin política)]
+        ROOT[(usuario root unico)]
+        NOAUD[(sin audit_log)]
+    end
+
+    APP -->|formularios| QUERY
+    QUERY -->|concatenación SQL| USR
+    QUERY -->|cedula sin CHECK| USR
+    QUERY -->|MAC libre 20c| MAC
+    QUERY -->|correo libre| COR
+    QUERY -->|VLAN cualquier int| VLN
+    QUERY -->|fechas no validadas| CON
+    QUERY -->|fpoe TINYINT no UNSIGNED| SW
+
+    USR -. H-01 SQLi cedula .-> X1((⚠ Crítico))
+    MAC -. H-02 payload en MAC .-> X2((⚠ Crítico))
+    COR -. H-09 correo invalido .-> X3((⚠ Bajo))
+    CON -. H-10 supervisor=contratista .-> X4((⚠ Bajo))
+    VLN -. H-out range 1..4094 .-> X5((⚠ Medio))
+    FK  -. H-05 ON DELETE indefinido .-> X6((⚠ Alto))
+    ROOT -. H-08 sin least-privilege .-> X7((⚠ Medio))
+    NOAUD -. H-07 sin trazabilidad .-> X8((⚠ Medio))
+    EQI -. H-03 sin created_at/deleted_at .-> X9((⚠ Alto))
+
+    classDef crit fill:#ffd6d6,stroke:#c00,stroke-width:2px,color:#900;
+    classDef warn fill:#fff3cd,stroke:#b48a00,stroke-width:2px,color:#7a5500;
+    class X1,X2,X6 crit;
+    class X3,X4,X5,X7,X8,X9 warn;

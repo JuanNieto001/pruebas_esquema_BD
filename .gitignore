@@ -1,0 +1,59 @@
+# =====================================================================
+# .gitignore — Inventario TI
+# =====================================================================
+
+# --- Claude Code (contiene comandos pre-aprobados con secretos) ---
+.claude/
+.claude*/
+
+# --- Secretos de entorno (.env.example SÍ se sube; .env real NO) ---
+.env
+.env.local
+.env.*.local
+*.env
+!*.env.example
+!.env.example
+
+# --- Bases de datos / backups ---
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+backup*.sql
+dump*.sql
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Docker volumes locales ---
+mariadb_data/
+docker-volumes/
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Sistema operativo ---
+Thumbs.db
+Desktop.ini
+.DS_Store
+$RECYCLE.BIN/
+
+# --- Archivos temporales ---
+*.tmp
+*.temp
+~$*
+
+# --- Node (por si se añade tooling más adelante) ---
+node_modules/
+package-lock.json
+npm-debug.log*
+
+# --- Resultados de tests no determinísticos ---
+test-results/
+coverage/

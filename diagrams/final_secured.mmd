@@ -1,0 +1,90 @@
+%% =====================================================================
+%% ESTADO FINAL ENDURECIDO — después de aplicar V300 y bootstrap
+%% Render: VSCode + extensión Mermaid, o https://mermaid.live
+%% Cada vulnerabilidad detectada tiene su control verde correspondiente.
+%% =====================================================================
+flowchart TB
+
+    subgraph CLT["Aplicación cliente"]
+        APP[App / API]
+        PS[Prepared Statements<br/>SOLO placeholders ?]
+        ALW[Allow-list ORDER BY]
+        ESC[Escape % y _ en LIKE]
+    end
+
+    subgraph SEC["Capa de seguridad MariaDB"]
+        U1[inventario_app<br/>CRUD only]
+        U2[inventario_ro<br/>SELECT only]
+        U3[inventario_audit<br/>SELECT audit_log]
+        SP[sp_buscar_usuario_por_cedula<br/>SQL SECURITY INVOKER<br/>SIGNAL 45000]
+        SPL[sp_asignar_licencia_global<br/>TRANSACTION + FOR UPDATE]
+        V1[v_usuarios_activos<br/>SECURITY DEFINER]
+        V2[v_licencias_disponibles]
+        V3[v_equipos_desactualizados]
+    end
+
+    subgraph CONS["CHECK constraints"]
+        C1[cedula REGEXP '^[0-9A-Z\-]4-20$']
+        C2[MAC REGEXP XX:XX:XX:XX:XX:XX]
+        C3[correo LIKE '%_@_%._%']
+        C4[VLAN BETWEEN 1 AND 4094]
+        C5[supervisor != contratista]
+        C6[fechas: fin >= inicio]
+        C7[fpoe IN 0,1]
+        C8[tipo_user_wifi_vpn IN WIFI,VPN]
+    end
+
+    subgraph FK["FKs con política explícita"]
+        F1[ON DELETE CASCADE<br/>tablas dependientes]
+        F2[ON DELETE SET NULL<br/>equipos.usuario]
+        F3[ON DELETE RESTRICT<br/>catálogos]
+    end
+
+    subgraph AUD["Auditoría"]
+        AL[(audit_log)]
+        T1[trg_usuarios_audit_ins/upd/del]
+        T2[trg_correos_audit_upd]
+        T3[trg_licencias_audit_ins]
+    end
+
+    subgraph INF["Infra"]
+        BIN[log_bin ROW]
+        SLOW[slow_query_log]
+        TLS[TLS configurable]
+        ENV[.env fuera de imagen]
+        SQLM[sql_mode STRICT]
+    end
+
+    APP --> PS
+    PS  --> U1
+    APP --> ALW
+    APP --> ESC
+
+    U1 -->|EXECUTE| SP
+    U1 -->|EXECUTE| SPL
+    U2 --> V1
+    U2 --> V2
+    U2 --> V3
+
+    SP  -.->|valida| C1
+    APP -.->|inserts| C2
+    APP -.->|inserts| C3
+    APP -.->|inserts| C4
+    APP -.->|inserts| C5
+    APP -.->|inserts| C6
+    APP -.->|inserts| C7
+    APP -.->|inserts| C8
+
+    U1 --> F1
+    U1 --> F2
+    U1 --> F3
+
+    T1 --> AL
+    T2 --> AL
+    T3 --> AL
+    U3 --> AL
+
+    classDef ok   fill:#d4f5d6,stroke:#2a8c33,stroke-width:2px,color:#1b5e20;
+    classDef info fill:#e3f0ff,stroke:#1565c0,stroke-width:2px,color:#0d47a1;
+    class U1,U2,U3,SP,SPL,V1,V2,V3 info;
+    class C1,C2,C3,C4,C5,C6,C7,C8,F1,F2,F3,T1,T2,T3,AL,BIN,SLOW,TLS,ENV,SQLM,PS,ALW,ESC ok;

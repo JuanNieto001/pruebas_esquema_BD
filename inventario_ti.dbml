@@ -1,0 +1,1045 @@
+Project inventario_ti {
+  database_type: 'MySQL'
+  Note: '''
+  Modelo normalizado para inventario TI de la Gobernación.
+
+  El modelo organiza usuarios, contratos, alertas, equipos, direcciones MAC, sistema operativo,
+  antivirus, correos, licencias, FileServer, WiFi/VPN, NAC/Forti, red física y red lógica.
+
+  Decisión sobre supervisores:
+  No se crea una tabla independiente de supervisores porque un supervisor no es una entidad
+  distinta al usuario. Cualquier funcionario no contratista puede actuar como supervisor de un
+  contrato. Por eso contratos_usuario.id_usuario_supervisor referencia directamente usuarios.id_usuario.
+  La validación de que el supervisor no sea contratista, esté activo y tenga correo activo debe
+  realizarse desde la aplicación o desde consultas de control.
+
+  Decisión sobre cédula:
+  usuarios.id_usuario es la llave primaria técnica porque es un entero autoincremental, interno,
+  estable y controlado por la base de datos. La cédula se conserva como identificador único de
+  negocio mediante unique, pero no se usa como PK porque puede tener errores de digitación,
+  cambios documentales, usuarios extranjeros con otro tipo de documento o ajustes administrativos.
+  Si la cédula fuera PK y estuviera referenciada por muchas tablas, corregirla afectaría múltiples
+  relaciones. Por eso id_usuario garantiza integridad técnica y cedula garantiza identificación
+  de negocio.
+
+  Decisión sobre usuarios eliminados:
+  usuarios_eliminados no tiene FK hacia usuarios porque, según la regla definida, cuando un usuario
+  pasa a eliminado se borra físicamente de usuarios y se depuran sus correlaciones activas.
+  Antes de borrar, se copia un snapshot con los datos principales. Los contratos históricos se
+  guardan en usuarios_eliminados_contratos porque un usuario puede haber trabajado en varios
+  periodos no consecutivos.
+
+  Decisión sobre MAC:
+  Las MAC no se guardan como columnas en equipos porque un equipo puede tener más de una MAC.
+  Se usa mac_equipos para registrar una MAC Ethernet y/o una MAC WiFi. En equipos personales,
+  la MAC WiFi es clave para asignar red en Fortigate.
+
+  Decisión sobre sistema operativo:
+  El modelo separa sistema operativo, versión y revisión. Esto permite identificar equipos con
+  Windows 10 o Windows 11, y además saber si están en la última versión objetivo posible. El historial
+  queda en revisiones_so_equipo para generar reportes de equipos desactualizados.
+
+  Decisión sobre licencias:
+  tipo_licencia_global define el software, licencias_globales define la bolsa comprada y
+  usuario_licencias_global registra cada asignación. Las disponibles se calculan como cantidad_total
+  menos asignaciones activas.
+
+  Decisión sobre red física:
+  Se agregan racks, patch_panels y puertos_patch_panel para rastrear la red física desde la oficina
+  hasta rack, patch panel, switch y puerto. PoE se controla directamente en switches. Esto permite alinear la base con el inventario físico
+  y lógico de VLAN y NAC/Forti.
+  '''
+}
+
+// =======================================================
+// 0. CATÁLOGOS DE ESTADO Y CONTROL
+// =======================================================
+
+Table estado_usuario {
+  id_estado_usuario int [pk, increment, note: 'PK técnica del estado administrativo del usuario. int autoincremental permite relacionar muchos usuarios con un mismo estado.']
+  nombre_estado_usuario varchar(50) [not null, unique, note: 'Nombre del estado del usuario. varchar(50) permite valores como Activo, Suspendido, Retirado temporal o Pendiente de depuración. unique evita duplicados.']
+  
+  Note: '''
+  Define el estado administrativo de la persona dentro del inventario TI.
+  Se comunica con usuarios mediante usuarios.id_estado_usuario.
+  Se crea separado porque el estado del usuario no es igual al estado del correo, de la VPN,
+  de FileServer, del equipo o de una licencia.
+  '''
+}
+
+Table estado_correo {
+  id_estado_correo int [pk, increment, note: 'PK técnica del estado del correo. int permite usar este catálogo desde correos.']
+  nombre_estado_correo varchar(50) [not null, unique, note: 'Estado de la cuenta de correo. varchar(50) permite Activo, Inhabilitado, Suspendido, Bloqueado, Eliminado o Pendiente.']
+  
+  Note: '''
+  Controla el ciclo de vida del correo institucional.
+  Se comunica con correos mediante correos.id_estado_correo.
+  Se crea porque un usuario puede estar activo y no tener correo, o puede tener correo inhabilitado
+  sin que el usuario esté retirado.
+  '''
+}
+
+Table estado_alerta {
+  id_estado_alerta int [pk, increment, note: 'PK técnica del estado de alerta. int permite asociar muchas alertas al mismo estado.']
+  nombre_estado_alerta varchar(50) [not null, unique, note: 'Estado de gestión de alerta. varchar(50) permite Pendiente, Enviada, Leída, Gestionada, Vencida o Cerrada.']
+  
+
+  Note: '''
+  Controla el estado de las alertas de vencimiento contractual.
+  Se comunica con alertas_contrato mediante alertas_contrato.id_estado_alerta.
+  Se crea porque las alertas tienen un proceso propio independiente del usuario y del contrato.
+  '''
+}
+
+Table estado_acceso_red {
+  id_estado_acceso_red int [pk, increment, note: 'PK técnica del estado de acceso a red. int permite relacionar accesos WiFi o VPN con un estado.']
+  nombre_estado_acceso_red varchar(50) [not null, unique, note: 'Estado del acceso. varchar(50) permite Activo, Suspendido, Revocado, Retirado o Pendiente.']
+  
+  Note: '''
+  Controla específicamente el estado de un acceso WiFi o VPN.
+  Se comunica con acceso_red mediante acceso_red.id_estado_acceso_red.
+  Se crea porque un usuario puede estar activo, pero su acceso WiFi o VPN puede estar suspendido,
+  revocado o pendiente.
+  '''
+}
+
+Table estado_cuenta_fileserver {
+  id_estado_cuenta_fileserver int [pk, increment, note: 'PK técnica del estado de la cuenta FileServer. int permite relacionar cuentas con estados.']
+  nombre_estado_cuenta_fileserver varchar(50) [not null, unique, note: 'Estado de la cuenta. varchar(50) permite Activa, Suspendida, Retirada, Bloqueada o Pendiente.']
+  
+
+  Note: '''
+  Controla el ciclo de vida de una cuenta FileServer.
+  Se comunica con cuentas_fileserver mediante cuentas_fileserver.id_estado_cuenta_fileserver.
+  Se crea separado de correos porque FileServer tiene reglas propias de acceso, suspensión y retiro.
+  '''
+}
+
+Table estado_licencia_asignada {
+  id_estado_licencia_asignada int [pk, increment, note: 'PK técnica del estado de licencia asignada. int permite reutilizar estados en licencias de correo y licencias globales.']
+  nombre_estado_licencia_asignada varchar(50) [not null, unique, note: 'Estado de asignación. varchar(50) permite Activa, Vencida, Suspendida, Retirada, Pendiente o Reasignada.']
+ 
+
+  Note: '''
+  Controla el estado de una licencia asignada.
+  Se comunica con correo_licencias y usuario_licencias_global.
+  Se crea porque una licencia puede estar vencida, suspendida o retirada, no solo activa o inactiva.
+  '''
+}
+
+Table resultado_revision {
+  id_resultado_revision int [pk, increment, note: 'PK técnica del resultado de revisión. int permite usar el mismo resultado en evaluaciones y validaciones.']
+  nombre_resultado_revision varchar(50) [not null, unique, note: 'Resultado técnico. varchar(50) permite Cumple, No cumple, Pendiente, No aplica o Requiere revisión.']
+ 
+  Note: '''
+  Catálogo para resultados de validaciones técnicas.
+  Se comunica con evaluaciones_equipo, antivirus_equipo y validacion_antivirus.
+  Se crea para evitar booleanos como cpu_ok o agentes_ok, porque no todo se reduce a sí o no.
+  '''
+}
+
+Table estado_actualizacion_so {
+  id_estado_actualizacion_so int [pk, increment, note: 'PK técnica del estado de actualización de SO. int permite relacionar equipos y revisiones con este estado.']
+  nombre_estado_actualizacion_so varchar(50) [not null, unique, note: 'Estado de actualización. varchar(50) permite Actualizado, Desactualizado, Pendiente o No aplica.']
+  
+  Note: '''
+  Controla si el sistema operativo del equipo está actualizado respecto a la versión objetivo.
+  Se comunica con equipos y revisiones_so_equipo.
+  Se crea para generar reportes de equipos que deben actualizarse.
+  '''
+}
+
+Table clasificacion_version_so {
+  id_clasificacion_version_so int [pk, increment, note: 'PK técnica de la clasificación de versión. int permite relacionar cada versión de SO con su clasificación.']
+  nombre_clasificacion_version_so varchar(50) [not null, unique, note: 'Clasificación de versión. varchar(50) permite Objetivo, Permitida, Desactualizada, Obsoleta o No permitida.']
+  
+  Note: '''
+  Clasifica versiones de sistemas operativos.
+  Se comunica con versiones_sistema_operativo.
+  Se crea porque no basta con saber que el equipo tiene Windows 11; se debe saber si esa versión
+  es la última objetivo o si está desactualizada.
+  '''
+}
+
+
+Table estado_conexion {
+  id_estado_conexion int [pk, increment, note: 'PK técnica del estado de conexión. int permite relacionar conexiones físicas o lógicas con un estado.']
+  nombre_estado_conexion varchar(50) [not null, unique, note: 'Estado de conexión. varchar(50) permite Activa, Inactiva, Suspendida, Retirada o Pendiente.']
+  
+
+  Note: '''
+  Controla el estado de una conexión física o lógica.
+  Se comunica con conexiones mediante conexiones.id_estado_conexion.
+  Se crea porque una conexión puede estar activa, retirada o pendiente sin eliminar el equipo.
+  '''
+}
+
+// =======================================================
+// 1. ORGANIZACIÓN Y USUARIOS
+// =======================================================
+
+Table secretarias {
+  id_secretaria int [pk, increment, note: 'PK técnica de la secretaría. int autoincremental identifica la secretaría sin depender del nombre.']
+  nombre_secretaria varchar(100) [not null, unique, note: 'Nombre oficial de la secretaría. varchar(100) permite nombres institucionales largos. unique evita duplicados.']
+
+  Note: '''
+  Catálogo de secretarías de la Gobernación.
+  Se comunica con unidades mediante unidades.id_secretaria.
+  Se crea separado para no repetir el nombre de la secretaría en usuarios, ubicaciones o reportes.
+  '''
+}
+
+Table unidades {
+  id_unidad int [pk, increment, note: 'PK técnica de la unidad. int autoincremental identifica cada unidad administrativa.']
+  id_secretaria int [not null, ref: > secretarias.id_secretaria, note: 'FK a secretarias. int referencia la PK de secretarias e indica a qué secretaría pertenece la unidad.']
+  nombre_unidad varchar(100) [not null, note: 'Nombre de la unidad o grupo. varchar(100) permite nombres administrativos.']
+
+  indexes {
+    (id_secretaria, nombre_unidad) [unique]
+  }
+
+  Note: '''
+  Catálogo de unidades internas asociadas a una secretaría.
+  Se comunica con secretarias, ubicaciones y usuarios.
+  Se crea porque una secretaría puede tener muchas unidades y una unidad puede agrupar muchos usuarios
+  y ubicaciones.
+  '''
+}
+
+Table ubicaciones {
+  id_ubicacion int [pk, increment, note: 'PK técnica de la ubicación. int autoincremental identifica un lugar físico.']
+  id_unidad int [not null, ref: > unidades.id_unidad, note: 'FK a unidades. Indica a qué unidad pertenece la ubicación física.']
+  edificio_ubicacion varchar(100) [note: 'Edificio de la ubicación. varchar(100) permite texto y códigos.']
+  piso_ubicacion varchar(50) [note: 'Piso o nivel de la ubicación. varchar(50) permite números o texto.']
+  oficina_ubicacion varchar(100) [note: 'Oficina, área o espacio físico de la ubicación. varchar(100).']
+
+  indexes {
+    (id_unidad, edificio_ubicacion, piso_ubicacion, oficina_ubicacion) [unique]
+  }
+
+  Note: '''
+  Registra ubicaciones físicas.
+  Se comunica con unidades, equipos, racks.
+  Se renombran los campos genéricos para que indiquen que pertenecen a ubicación.
+  '''
+}
+
+Table tipo_vinculacion {
+  id_tipo_vinculacion int [pk, increment, note: 'PK técnica del tipo de vinculación. int permite relacionar muchos usuarios con un mismo tipo.']
+  nombre_tipo_vinculacion varchar(50) [not null, unique, note: 'Nombre del tipo. varchar(50) permite Planta, Contratista, Provisional, Pasante o Tercero.']
+  
+
+  Note: '''
+  Catálogo del tipo de vinculación del usuario.
+  Se comunica con usuarios mediante usuarios.id_tipo_vinculacion.
+  Se crea para diferenciar reglas, por ejemplo contratistas que requieren contrato y supervisor.
+  '''
+}
+
+Table usuarios {
+  id_usuario int [pk, increment, note: 'PK técnica del usuario. int autoincremental, estable y controlado por la base de datos.']
+  cedula_usuario varchar(20) [not null, unique, note: 'Identificador de negocio del usuario. unique evita duplicados, pero no se usa como PK técnica.']
+  primer_nombre_usuario varchar(50) [not null, note: 'Primer nombre del usuario.']
+  segundo_nombre_usuario varchar(50) [note: 'Segundo nombre del usuario, si aplica.']
+  primer_apellido_usuario varchar(50) [not null, note: 'Primer apellido del usuario.']
+  segundo_apellido_usuario varchar(50) [note: 'Segundo apellido del usuario, si aplica.']
+  id_unidad int [not null, ref: > unidades.id_unidad, note: 'FK a unidades. Ubica administrativamente al usuario.']
+  id_tipo_vinculacion int [not null, ref: > tipo_vinculacion.id_tipo_vinculacion, note: 'FK a tipo_vinculacion. Permite saber si es contratista, planta u otro.']
+  id_estado_usuario int [not null, ref: > estado_usuario.id_estado_usuario, note: 'FK a estado_usuario. Controla estado administrativo.']
+  fecha_ingreso_usuario date [note: 'Fecha de ingreso del usuario.']
+  fecha_retiro_usuario date [note: 'Fecha de retiro del usuario, si aplica.']
+
+  Note: '''
+  Tabla central de usuarios.
+  Se comunica con contratos_usuario, usuarios_salida_temporal, equipos, correos, cuentas_fileserver,
+  usuarios_wifi_vpn, soporte y licencias globales.
+  Se elimina observación de usuario porque las observaciones operativas quedan solo en equipos y los históricos en logs.
+  '''
+}
+
+Table contratos_usuario {
+  id_contrato_usuario int [pk, increment, note: 'PK técnica del contrato. int autoincremental porque un usuario puede tener varios contratos.']
+  id_usuario_contratista int [not null, ref: > usuarios.id_usuario, note: 'FK a usuarios. Indica el usuario contratista al que pertenece el contrato.']
+  id_usuario_supervisor int [not null, ref: > usuarios.id_usuario, note: 'FK a usuarios. Indica el funcionario supervisor del contrato. La aplicación debe filtrar usuarios activos no contratistas con correo activo.']
+  numero_contrato_usuario varchar(100) [note: 'Número o código del contrato del usuario.']
+  fecha_inicio_contrato_usuario date [not null, note: 'Fecha de inicio contractual.']
+  fecha_fin_contrato_usuario date [not null, note: 'Fecha de vencimiento contractual.']
+  fecha_terminacion_real_contrato_usuario date [note: 'Fecha real de terminación si fue diferente a la fecha fin.']
+  dias_anticipacion_alerta_contrato_usuario int [default: 30, note: 'Días previos para alertar vencimiento.']
+
+  indexes {
+    (id_usuario_contratista, numero_contrato_usuario) [unique]
+  }
+
+  Note: '''
+  Registra contratos de usuarios contratistas.
+  Se comunica con usuarios dos veces: una para el contratista y otra para el supervisor.
+  No usa estado_contrato porque la vigencia se calcula con las fechas.
+  '''
+}
+
+Table alertas_contrato {
+  id_alerta_contrato int [pk, increment, note: 'PK técnica de la alerta. int autoincremental porque un contrato puede generar varias alertas.']
+  id_contrato_usuario int [not null, ref: > contratos_usuario.id_contrato_usuario, note: 'FK a contratos_usuario. Indica el contrato que genera la alerta.']
+  id_usuario_supervisor int [not null, ref: > usuarios.id_usuario, note: 'FK a usuarios. Indica el supervisor destinatario o responsable de la alerta.']
+  fecha_generacion_alerta date [not null, note: 'Fecha de generación. date porque la alerta se calcula por día.']
+  fecha_envio_alerta datetime [note: 'Fecha y hora de envío. datetime permite auditar el momento exacto.']
+  dias_para_vencimiento int [note: 'Días restantes para el vencimiento. int porque es un valor calculado.']
+  id_estado_alerta int [not null, ref: > estado_alerta.id_estado_alerta, note: 'FK a estado_alerta. Indica si la alerta está pendiente, enviada, gestionada o cerrada.']
+
+  Note: '''
+  Historial de alertas de vencimiento contractual.
+  Se comunica con contratos_usuario, usuarios y estado_alerta.
+  Se crea separado del contrato para dejar trazabilidad de alertas generadas o enviadas.
+  '''
+}
+
+Table usuarios_salida_temporal {
+  id_salida_temporal int [pk, increment, note: 'PK técnica del registro temporal de salida.']
+  id_usuario int [not null, unique, ref: > usuarios.id_usuario, note: 'FK a usuarios. unique porque un usuario debe tener solo un registro temporal activo de salida.']
+  cedula_usuario_salida_temporal varchar(20) [not null, note: 'Cédula snapshot del usuario durante la etapa temporal.']
+  primer_nombre_usuario_salida_temporal varchar(50) [not null, note: 'Primer nombre snapshot del usuario durante la etapa temporal.']
+  segundo_nombre_usuario_salida_temporal varchar(50) [note: 'Segundo nombre snapshot del usuario durante la etapa temporal, si aplica.']
+  primer_apellido_usuario_salida_temporal varchar(50) [not null, note: 'Primer apellido snapshot del usuario durante la etapa temporal.']
+  segundo_apellido_usuario_salida_temporal varchar(50) [note: 'Segundo apellido snapshot del usuario durante la etapa temporal, si aplica.']
+  nombre_secretaria_salida_temporal varchar(100) [note: 'Secretaría snapshot del usuario durante la etapa temporal.']
+  nombre_unidad_salida_temporal varchar(100) [note: 'Unidad snapshot del usuario durante la etapa temporal.']
+  nombre_tipo_vinculacion_salida_temporal varchar(50) [note: 'Tipo de vinculación snapshot durante la etapa temporal.']
+  correo_institucional_salida_temporal varchar(150) [note: 'Correo institucional snapshot durante la etapa temporal, si aplica.']
+  fecha_salida_temporal date [not null, note: 'Fecha en que el usuario salió.']
+  fecha_eliminacion_programada_salida_temporal date [not null, note: 'Fecha prevista para depuración.']
+  motivo_salida_temporal varchar(255) [note: 'Motivo breve de salida.']
+
+  indexes {
+    (cedula_usuario_salida_temporal)
+    (fecha_eliminacion_programada_salida_temporal)
+  }
+
+  Note: '''
+  Tabla temporal para usuarios que salieron.
+  Se comunica con usuarios y conserva datos snapshot antes de pasar el registro a usuarios_eliminados.
+  Esto permite que la información temporal y la información eliminada queden conectadas y consistentes.
+  '''
+}
+
+Table usuarios_eliminados {
+  id_usuario_eliminado int [pk, increment, note: 'PK técnica del histórico de usuario eliminado.']
+  id_salida_temporal int [not null, ref: > usuarios_salida_temporal.id_salida_temporal, note: 'FK a usuarios_salida_temporal. Permite saber desde qué registro temporal se pasó al histórico eliminado.']
+  cedula_usuario_eliminado varchar(20) [not null, note: 'Cédula snapshot del usuario eliminado.']
+  primer_nombre_usuario_eliminado varchar(50) [not null, note: 'Primer nombre snapshot del usuario eliminado.']
+  segundo_nombre_usuario_eliminado varchar(50) [note: 'Segundo nombre snapshot del usuario eliminado, si aplica.']
+  primer_apellido_usuario_eliminado varchar(50) [not null, note: 'Primer apellido snapshot del usuario eliminado.']
+  segundo_apellido_usuario_eliminado varchar(50) [note: 'Segundo apellido snapshot del usuario eliminado, si aplica.']
+  nombre_secretaria_usuario_eliminado varchar(100) [note: 'Secretaría snapshot al momento de eliminación.']
+  nombre_unidad_usuario_eliminado varchar(100) [note: 'Unidad snapshot al momento de eliminación.']
+  nombre_tipo_vinculacion_usuario_eliminado varchar(50) [note: 'Tipo de vinculación snapshot al momento de eliminación.']
+  correo_institucional_usuario_eliminado varchar(150) [note: 'Correo institucional snapshot al momento de eliminación.']
+  fecha_salida_usuario_eliminado date [note: 'Fecha de salida del usuario eliminado.']
+  fecha_eliminado_usuario_eliminado date [not null, note: 'Fecha en que se depuró el usuario y pasó al histórico.']
+  fecha_reactivacion_maxima_usuario_eliminado date [note: 'Fecha máxima de posible retorno o reconstrucción.']
+
+  indexes {
+    (id_salida_temporal)
+    (cedula_usuario_eliminado)
+    (fecha_eliminado_usuario_eliminado)
+    (fecha_reactivacion_maxima_usuario_eliminado)
+  }
+
+  Note: '''
+  Histórico de usuarios eliminados conectado con usuarios_salida_temporal.
+  No tiene FK hacia usuarios porque el usuario activo se elimina físicamente y se depuran sus correlaciones activas.
+  Se conecta con la tabla temporal para conservar el flujo: salida temporal, eliminación e histórico contractual.
+  '''
+}
+
+Table usuarios_eliminados_contratos {
+  id_usuario_eliminado_contrato int [pk, increment, note: 'PK técnica del contrato histórico eliminado.']
+  id_usuario_eliminado int [not null, ref: > usuarios_eliminados.id_usuario_eliminado, note: 'FK a usuarios_eliminados. Relaciona cada contrato histórico con el usuario eliminado.']
+  numero_contrato_usuario_eliminado varchar(100) [note: 'Número o código histórico del contrato.']
+  fecha_inicio_contrato_usuario_eliminado date [not null, note: 'Fecha de inicio del periodo trabajado.']
+  fecha_fin_contrato_usuario_eliminado date [not null, note: 'Fecha fin del periodo trabajado.']
+  fecha_terminacion_real_contrato_usuario_eliminado date [note: 'Fecha real de terminación si fue distinta.']
+  nombre_supervisor_contrato_usuario_eliminado varchar(150) [note: 'Nombre del supervisor al momento del contrato histórico.']
+  correo_supervisor_contrato_usuario_eliminado varchar(150) [note: 'Correo del supervisor al momento del contrato histórico.']
+
+  indexes {
+    (id_usuario_eliminado)
+    (fecha_inicio_contrato_usuario_eliminado, fecha_fin_contrato_usuario_eliminado)
+  }
+
+  Note: '''
+  Contratos históricos de usuarios eliminados.
+  Se comunica con usuarios_eliminados y, por medio de este, queda conectado con usuarios_salida_temporal. Conserva periodos no consecutivos.
+  '''
+}
+
+// =======================================================
+// 2. INVENTARIO DE EQUIPOS
+// =======================================================
+
+Table tipo_dispositivo {
+  id_tipo_dispositivo int [pk, increment, note: 'PK técnica del tipo de dispositivo. int permite relacionar muchos equipos con el mismo tipo.']
+  nombre_tipo_dispositivo varchar(100) [not null, unique, note: 'Nombre del tipo de dispositivo. varchar(100) permite Portátil, Escritorio, Impresora, Servidor, AP, Switch, UPS, CCTV o Scanner.']
+  
+  Note: '''
+  Catálogo de tipos de dispositivos.
+  Se comunica con equipos mediante equipos.id_tipo_dispositivo.
+  Se crea para estandarizar el tipo de activo tecnológico y evitar textos repetidos.
+  '''
+}
+
+Table tipo_propiedad {
+  id_tipo_propiedad int [pk, increment, note: 'PK técnica del tipo de propiedad. int permite relacionar muchos equipos con un mismo tipo de propiedad.']
+  nombre_tipo_propiedad varchar(100) [not null, unique, note: 'Nombre de propiedad. varchar(100) permite Institucional, Personal, Arrendado o Comodato.']
+ 
+  Note: '''
+  Catálogo de propiedad del equipo.
+  Se comunica con equipos mediante equipos.id_tipo_propiedad.
+  Se crea porque la gestión cambia si el equipo es de la Gobernación o personal.
+  '''
+}
+
+Table estado_equipo {
+  id_estado_equipo int [pk, increment, note: 'PK técnica del estado del equipo. int permite relacionar equipos y evaluaciones con el mismo estado.']
+  nombre_estado_equipo varchar(100) [not null, unique, note: 'Estado técnico del equipo. varchar(100) permite En uso, Disponible, Mantenimiento, Dañado, Baja o Pendiente.']
+
+  Note: '''
+  Catálogo del estado físico o técnico del equipo.
+  Se comunica con equipos y evaluaciones_equipo.
+  Se crea porque el equipo tiene estados propios, independientes del usuario que lo usa.
+  '''
+}
+
+Table sistemas_operativos {
+  id_so int [pk, increment, note: 'PK técnica del sistema operativo. int autoincremental identifica el SO base.']
+  nombre_sistema_operativo varchar(100) [not null, note: 'Nombre del sistema operativo. varchar(100) permite Windows 10, Windows 11 u otros.']
+  fabricante varchar(100) [note: 'Fabricante del sistema operativo. varchar(100) permite Microsoft u otros.']
+  edicion varchar(100) [note: 'Edición del SO. varchar(100) permite Pro, Enterprise u otra.']
+
+  indexes {
+    (nombre_sistema_operativo, fabricante, edicion) [unique]
+  }
+
+  Note: '''
+  Catálogo de sistemas operativos base.
+  Se comunica con versiones_sistema_operativo.
+  Se crea separado porque Windows 10 o Windows 11 pueden tener muchas versiones específicas.
+  '''
+}
+
+Table versiones_sistema_operativo {
+  id_version_so int [pk, increment, note: 'PK técnica de la versión del sistema operativo. int autoincremental.']
+  id_so int [not null, ref: > sistemas_operativos.id_so, note: 'FK a sistemas_operativos. Indica a qué SO base pertenece la versión.']
+  version varchar(50) [not null, note: 'Versión funcional del SO. varchar(50) permite 22H2, 23H2, 24H2 u otros formatos.']
+  build varchar(50) [note: 'Build específico. varchar(50) permite números, puntos y letras.']
+  fecha_lanzamiento date [note: 'Fecha de lanzamiento de la versión. date porque solo se requiere calendario.']
+  fecha_fin_soporte date [note: 'Fecha fin de soporte. date permite identificar versiones en riesgo.']
+  id_clasificacion_version_so int [not null, ref: > clasificacion_version_so.id_clasificacion_version_so, note: 'FK a clasificacion_version_so. Indica si la versión es objetivo, permitida, desactualizada u obsoleta.']
+
+  indexes {
+    (id_so, version, build) [unique]
+  }
+
+  Note: '''
+  Versiones específicas de cada sistema operativo.
+  Se comunica con sistemas_operativos, clasificacion_version_so, equipos y revisiones_so_equipo.
+  Se crea para reportar qué equipos no están en la última versión objetivo posible.
+  '''
+}
+
+Table equipos {
+  id_equipo int [pk, increment, note: 'PK técnica del equipo. int autoincremental identifica el activo sin depender del serial.']
+  serial varchar(50) [not null, unique, note: 'Serial físico del equipo. varchar(50) permite letras y números. unique evita duplicados.']
+  nombre_asignado varchar(100) [note: 'Nombre asignado o nombre de red del equipo. varchar(100).']
+  id_usuario int [ref: > usuarios.id_usuario, note: 'FK opcional a usuarios. Un equipo puede estar asignado a un usuario o quedar disponible sin usuario.']
+  id_tipo_dispositivo int [not null, ref: > tipo_dispositivo.id_tipo_dispositivo, note: 'FK a tipo_dispositivo. Clasifica el equipo como portátil, escritorio u otro.']
+  id_tipo_propiedad int [not null, ref: > tipo_propiedad.id_tipo_propiedad, note: 'FK a tipo_propiedad. Indica si el equipo es institucional o personal.']
+  id_version_so_actual int [ref: > versiones_sistema_operativo.id_version_so, note: 'FK a versiones_sistema_operativo. Guarda la versión actual para consulta rápida.']
+  id_estado_equipo int [ref: > estado_equipo.id_estado_equipo, note: 'FK a estado_equipo. Controla estado físico o técnico del equipo.']
+  id_ubicacion int [ref: > ubicaciones.id_ubicacion, note: 'FK a ubicaciones. Indica dónde se encuentra físicamente el equipo.']
+  fecha_ultima_revision_so datetime [note: 'Fecha y hora de la última revisión de SO. datetime permite trazabilidad exacta.']
+  id_estado_actualizacion_so int [ref: > estado_actualizacion_so.id_estado_actualizacion_so, note: 'FK a estado_actualizacion_so. Indica si el equipo está actualizado respecto a la versión objetivo.']
+
+  Note: '''
+  Tabla central del inventario de equipos.
+  Se comunica con usuarios, ubicaciones, catálogos técnicos, datos internos, MAC, revisiones de SO,
+  antivirus, soporte, conexiones y licencias globales.
+  Si el usuario se elimina y el equipo es institucional, no se borra el equipo; se desasigna del usuario.
+  '''
+}
+
+Table revisiones_so_equipo {
+  id_revision_so int [pk, increment, note: 'PK técnica de la revisión de SO. int autoincremental porque un equipo puede tener muchas revisiones.']
+  id_equipo int [not null, ref: > equipos.id_equipo, note: 'FK a equipos. Indica qué equipo fue revisado.']
+  id_version_so_detectada int [not null, ref: > versiones_sistema_operativo.id_version_so, note: 'FK a versiones_sistema_operativo. Indica la versión detectada en la revisión.']
+  id_estado_actualizacion_so int [not null, ref: > estado_actualizacion_so.id_estado_actualizacion_so, note: 'FK a estado_actualizacion_so. Indica si la versión detectada está actualizada o desactualizada.']
+  fecha_revision_so datetime [not null, note: 'Fecha y hora de revisión. datetime permite historial exacto por equipo.']
+  fuente_revision varchar(100) [note: 'Fuente de la revisión. varchar(100) permite registrar aplicativo, exportable, auditoría manual u otra fuente.']
+
+  indexes {
+    (id_equipo, fecha_revision_so)
+  }
+
+  Note: '''
+  Historial de revisiones de sistema operativo por equipo.
+  Se comunica con equipos, versiones_sistema_operativo y estado_actualizacion_so.
+  Se crea para generar exportables de equipos fuera de la versión objetivo y para conservar cambios
+  de Windows 10 a Windows 11 o entre versiones 22H2, 23H2 y 24H2.
+  '''
+}
+
+Table datos_internos_equipo {
+  id_datos int [pk, increment, note: 'PK técnica de datos internos del equipo.']
+  id_equipo int [not null, unique, ref: > equipos.id_equipo, note: 'FK única a equipos. Relación 1:1.']
+  procesador_equipo varchar(100) [note: 'Modelo de procesador del equipo.']
+  velocidad_cpu_equipo decimal(5,2) [note: 'Velocidad de CPU del equipo.']
+  nucleos_cpu_equipo tinyint [note: 'Cantidad de núcleos del procesador.']
+  hilos_cpu_equipo tinyint [note: 'Cantidad de hilos del procesador.']
+  ram_total_gb_equipo smallint [note: 'Memoria RAM total en GB.']
+  tipo_ram_equipo varchar(20) [note: 'Tipo de memoria RAM.']
+  tipo_disco_equipo varchar(20) [note: 'Tipo de disco.']
+  capacidad_disco_gb_equipo int [note: 'Capacidad total del disco en GB.']
+  gpu_equipo varchar(100) [note: 'Tarjeta gráfica del equipo.']
+
+  Note: '''
+  Detalle técnico interno del equipo.
+  Se comunica con equipos en relación 1:1.
+  Se elimina el campo de espacio libre porque no es necesario.
+  '''
+}
+
+Table mac_equipos {
+  id_mac_equipo int [pk, increment, note: 'PK técnica del registro MAC del equipo.']
+  id_equipo int [not null, unique, ref: > equipos.id_equipo, note: 'FK única al equipo. Un registro puede guardar MAC WiFi y/o MAC Ethernet.']
+  mac_wifi_equipo varchar(20) [unique, note: 'MAC WiFi del equipo. En equipos personales es necesaria para asignar red en Fortigate.']
+  mac_ethernet_equipo varchar(20) [unique, note: 'MAC Ethernet del equipo. Usada principalmente para equipos conectados por LAN.']
+
+  Note: '''
+  Registra MAC WiFi y MAC Ethernet por equipo.
+  Se comunica con equipos, acceso_red y conexiones.
+  Equipos de la Gobernación pueden tener ambas MAC; equipos personales normalmente requieren MAC WiFi.
+  '''
+}
+
+Table evaluaciones_equipo {
+  id_evaluacion int [pk, increment, note: 'PK técnica de la evaluación. int autoincremental porque un equipo puede tener varias evaluaciones.']
+  id_equipo int [not null, ref: > equipos.id_equipo, note: 'FK a equipos. Indica qué equipo fue evaluado.']
+  fecha_evaluacion datetime [not null, note: 'Fecha y hora de evaluación. datetime permite trazabilidad exacta.']
+  id_resultado_cpu int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado de CPU sin usar booleanos.']
+  id_resultado_ram int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado de RAM sin usar booleanos.']
+  id_resultado_disco int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado de disco sin usar booleanos.']
+  id_resultado_temperatura int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado de temperatura sin usar booleanos.']
+  id_estado_equipo int [ref: > estado_equipo.id_estado_equipo, note: 'FK a estado_equipo. Estado resultante o recomendado después de la evaluación.']
+
+  Note: '''
+  Historial de evaluaciones técnicas.
+  Se comunica con equipos, resultado_revision y estado_equipo.
+  Se crea para conservar revisiones de hardware y estado técnico del equipo.
+  '''
+}
+
+Table soporte {
+  id_soporte int [pk, increment, note: 'PK técnica del soporte. int autoincremental identifica cada atención.']
+  id_equipo int [not null, ref: > equipos.id_equipo, note: 'FK a equipos. Indica el equipo atendido.']
+  id_usuario_tecnico int [not null, ref: > usuarios.id_usuario, note: 'FK a usuarios. Indica qué usuario técnico realizó el soporte.']
+  fecha_soporte datetime [not null, note: 'Fecha y hora del soporte. datetime permite auditoría exacta.']
+  tipo_soporte varchar(100) [note: 'Tipo de soporte. varchar(100) permite Preventivo, Correctivo, Instalación u otro.']
+  descripcion_soporte text [note: 'Descripción del soporte. text permite detalle amplio.']
+
+  Note: '''
+  Historial de soportes técnicos.
+  Se comunica con equipos y usuarios.
+  Se crea porque un equipo puede recibir muchos soportes y un técnico puede atender varios equipos.
+  '''
+}
+
+// =======================================================
+// 3. SEGURIDAD / ANTIVIRUS
+// =======================================================
+
+Table antivirus {
+  id_antivirus int [pk, increment, note: 'PK técnica del antivirus. int autoincremental identifica el producto.']
+  nombre_antivirus varchar(100) [not null, unique, note: 'Nombre del antivirus. varchar(100) permite Kaspersky, Windows Defender, ESET u otros. unique evita duplicados.']
+  fabricante_antivirus varchar(100) [note: 'Fabricante del antivirus. varchar(100).']
+  descripcion_antivirus varchar(255) [note: 'Descripción corta del antivirus. varchar(255).']
+
+  Note: '''
+  Catálogo de antivirus.
+  Se comunica con antivirus_equipo.
+  Se crea para no repetir nombres de antivirus en cada equipo.
+  '''
+}
+
+Table tipo_origen_antivirus {
+  id_tipo_origen_antivirus int [pk, increment, note: 'PK técnica del origen del antivirus. int autoincremental.']
+  nombre_tipo_origen_antivirus varchar(50) [not null, unique, note: 'Origen del antivirus. varchar(50) permite Gobernación, Personal, Proveedor externo u Otro.']
+  descripcion_tipo_origen_antivirus varchar(255) [note: 'Descripción del origen o responsabilidad del antivirus. varchar(255).']
+
+  Note: '''
+  Indica el origen o responsabilidad del antivirus.
+  Se comunica con antivirus_equipo.
+  Se crea para diferenciar si el antivirus es institucional, personal o de proveedor externo.
+  '''
+}
+
+Table antivirus_equipo {
+  id_antivirus_equipo int [pk, increment, note: 'PK técnica de la relación equipo-antivirus. int autoincremental.']
+  id_equipo int [not null, ref: > equipos.id_equipo, note: 'FK a equipos. Indica qué equipo tiene el antivirus.']
+  id_antivirus int [not null, ref: > antivirus.id_antivirus, note: 'FK a antivirus. Indica qué producto antivirus está registrado.']
+  id_tipo_origen_antivirus int [ref: > tipo_origen_antivirus.id_tipo_origen_antivirus, note: 'FK a tipo_origen_antivirus. Indica si el antivirus es institucional, personal u otro.']
+  version_antivirus varchar(50) [note: 'Versión del antivirus. varchar(50) permite letras, puntos y números.']
+  vigencia_meses int [note: 'Vigencia en meses. int porque es un conteo.']
+  id_estado_agente int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica si el agente cumple, no cumple o está pendiente.']
+  id_estado_control int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado de control o consola.']
+  id_estado_proteccion int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica si la protección cumple, no cumple o está pendiente.']
+  fecha_revision_antivirus datetime [note: 'Fecha y hora de revisión. datetime para trazabilidad exacta.']
+
+  indexes {
+    (id_equipo, id_antivirus) [unique]
+  }
+
+  Note: '''
+  Relación entre equipos y antivirus.
+  Se comunica con equipos, antivirus, tipo_origen_antivirus, resultado_revision y validacion_antivirus.
+  Se crea para controlar versión, origen, vigencia, agente, consola y protección por equipo.
+  '''
+}
+
+Table validacion_antivirus {
+  id_validacion_antivirus int [pk, increment, note: 'PK técnica de la validación de antivirus. int autoincremental.']
+  id_antivirus_equipo int [not null, ref: > antivirus_equipo.id_antivirus_equipo, note: 'FK a antivirus_equipo. Indica qué antivirus instalado se valida.']
+  id_resultado_version int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica si la versión cumple o no.']
+  id_resultado_agentes int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica si los agentes cumplen o están pendientes.']
+  id_resultado_control int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado del control.']
+  id_resultado_proteccion int [ref: > resultado_revision.id_resultado_revision, note: 'FK a resultado_revision. Indica resultado de protección.']
+  fecha_validacion_antivirus datetime [not null, note: 'Fecha y hora de validación. datetime para auditoría exacta.']
+
+  Note: '''
+  Historial de validaciones de antivirus.
+  Se comunica con antivirus_equipo y resultado_revision.
+  Se crea porque la validación puede repetirse muchas veces sobre el mismo equipo.
+  '''
+}
+
+// =======================================================
+// 4. CORREOS, LICENCIAS Y FILESERVER
+// =======================================================
+
+Table correos {
+  id_correo int [pk, increment, note: 'PK técnica del correo.']
+  id_usuario int [not null, unique, ref: > usuarios.id_usuario, note: 'FK única al usuario dueño del correo.']
+  correo_institucional_usuario varchar(150) [not null, unique, note: 'Correo institucional del usuario.']
+  id_estado_correo int [not null, ref: > estado_correo.id_estado_correo, note: 'FK al estado del correo.']
+  fecha_suspension_correo date [note: 'Fecha de suspensión del correo si aplica.']
+
+  Note: '''
+  Tabla de correos institucionales.
+  Se comunica con usuarios, estado_correo y correo_licencias.
+  Se elimina descripción/observación de correo según la observación solicitada.
+  '''
+}
+
+Table tipo_licencia_correo {
+  id_tipo_licencia_correo int [pk, increment, note: 'PK técnica del tipo de licencia de correo. int autoincremental.']
+  nombre_tipo_licencia_correo varchar(100) [not null, unique, note: 'Nombre de licencia de correo. varchar(100) permite Solo correo, Microsoft 365, Teams, Exchange o Sin licencia.']
+  descripcion_tipo_licencia_correo varchar(255) [note: 'Descripción de la licencia de correo. varchar(255).']
+
+  Note: '''
+  Catálogo de licencias asociadas al correo.
+  Se comunica con correo_licencias.
+  Se crea separado de licencias globales porque estas licencias dependen de la cuenta de correo.
+  '''
+}
+
+Table correo_licencias {
+  id_correo_licencia int [pk, increment, note: 'PK técnica de asignación correo-licencia. int autoincremental.']
+  id_correo int [not null, ref: > correos.id_correo, note: 'FK a correos. Indica a qué correo se asigna la licencia.']
+  id_tipo_licencia_correo int [not null, ref: > tipo_licencia_correo.id_tipo_licencia_correo, note: 'FK a tipo_licencia_correo. Indica qué licencia de correo se asigna.']
+  fecha_asignacion_licencia_correo date [note: 'Fecha de asignación. date porque solo se requiere calendario.']
+  fecha_expiracion_licencia_correo date [note: 'Fecha de expiración. date permite controlar vigencia.']
+  id_estado_licencia_asignada int [not null, ref: > estado_licencia_asignada.id_estado_licencia_asignada, note: 'FK a estado_licencia_asignada. Indica si la licencia está activa, vencida o retirada.']
+
+  indexes {
+    (id_correo, id_tipo_licencia_correo) [unique]
+  }
+
+  Note: '''
+  Asignaciones de licencias de correo.
+  Se comunica con correos, tipo_licencia_correo y estado_licencia_asignada.
+  Se crea porque una cuenta puede tener licencia y se debe controlar vigencia y estado.
+  '''
+}
+
+Table tipo_licencia_global {
+  id_tipo_licencia_global int [pk, increment, note: 'PK técnica del tipo de licencia global. int autoincremental.']
+  nombre_tipo_licencia_global varchar(100) [not null, unique, note: 'Nombre del software o licencia. varchar(100) permite AutoCAD, Adobe u otras herramientas. unique evita duplicados.']
+  fabricante_licencia_global varchar(100) [note: 'Fabricante de la licencia. varchar(100).']
+  categoria_licencia_global varchar(100) [note: 'Categoría de licencia. varchar(100) permite Diseño, Ofimática, Seguridad o Técnica.']
+  descripcion_tipo_licencia_global varchar(255) [note: 'Descripción del tipo de licencia. varchar(255).']
+
+  Note: '''
+  Catálogo de tipos de licencias globales.
+  Se comunica con licencias_globales.
+  Se crea separado de licencias de correo porque herramientas como AutoCAD no dependen del correo.
+  '''
+}
+
+Table licencias_globales {
+  id_licencia_global int [pk, increment, note: 'PK técnica de la bolsa de licencias. int autoincremental.']
+  id_tipo_licencia_global int [not null, ref: > tipo_licencia_global.id_tipo_licencia_global, note: 'FK a tipo_licencia_global. Indica qué software representa esta bolsa.']
+  cantidad_total_licencia_global int [not null, note: 'Cantidad total comprada o disponible en la bolsa. int porque es un conteo.']
+  fecha_inicio_vigencia_licencia_global date [note: 'Fecha de inicio de vigencia de la bolsa. date porque solo se requiere calendario.']
+  fecha_fin_vigencia_licencia_global date [note: 'Fecha fin de vigencia de la bolsa. date permite controlar renovación.']
+
+  Note: '''
+  Bolsa o paquete de licencias globales.
+  Se comunica con tipo_licencia_global y usuario_licencias_global.
+  Se crea para calcular disponibilidad, por ejemplo 50 licencias AutoCAD menos 45 asignaciones activas.
+  '''
+}
+
+Table usuario_licencias_global {
+  id_usuario_licencia_global int [pk, increment, note: 'PK técnica de asignación de licencia global. int autoincremental.']
+  id_usuario int [not null, ref: > usuarios.id_usuario, note: 'FK a usuarios. Indica a quién se asigna la licencia.']
+  id_licencia_global int [not null, ref: > licencias_globales.id_licencia_global, note: 'FK a licencias_globales. Indica desde qué bolsa se consume la asignación.']
+  id_equipo int [ref: > equipos.id_equipo, note: 'FK opcional a equipos. Se usa si la licencia se amarra a un equipo específico.']
+  codigo_licencia_global_asignada varchar(150) [note: 'Código o serial de licencia si aplica. varchar(150) permite letras, números y guiones.']
+  fecha_asignacion_licencia_correo date [note: 'Fecha de asignación. date porque solo se requiere calendario.']
+  fecha_expiracion_licencia_correo date [note: 'Fecha de expiración de la asignación. date.']
+  id_estado_licencia_asignada int [not null, ref: > estado_licencia_asignada.id_estado_licencia_asignada, note: 'FK a estado_licencia_asignada. Indica si la asignación está activa, vencida, suspendida o retirada.']
+
+  indexes {
+    (id_usuario, id_licencia_global, id_equipo) [unique]
+  }
+
+  Note: '''
+  Asignación de licencias globales a usuarios y opcionalmente equipos.
+  Se comunica con usuarios, licencias_globales, equipos y estado_licencia_asignada.
+  Se crea para saber quién tiene cada licencia y calcular cuántas quedan disponibles.
+  '''
+}
+
+Table cuentas_fileserver {
+  id_cuenta_fs int [pk, increment, note: 'PK técnica de la cuenta FileServer. int autoincremental.']
+  id_usuario int [not null, ref: > usuarios.id_usuario, note: 'FK a usuarios. Indica a qué usuario pertenece la cuenta.']
+  usuario_fileserver varchar(100) [not null, unique, note: 'Usuario de FileServer. varchar(100) permite nombres de cuenta. unique evita duplicados.']
+  id_estado_cuenta_fileserver int [not null, ref: > estado_cuenta_fileserver.id_estado_cuenta_fileserver, note: 'FK a estado_cuenta_fileserver. Indica si la cuenta está activa, suspendida, retirada o pendiente.']
+
+  Note: '''
+  Controla cuentas de FileServer.
+  Se comunica con usuarios y estado_cuenta_fileserver.
+  Se crea separado de correos porque FileServer tiene reglas de acceso propias.
+  '''
+}
+
+// =======================================================
+// 5. WIFI / VPN
+// =======================================================
+
+Table grupo_wifi_vpn {
+  id_grupo_wifi_vpn int [pk, increment, note: 'PK técnica del grupo WiFi o VPN. int autoincremental.']
+  nombre_grupo_wifi_vpn varchar(50) [not null, unique, note: 'Nombre del grupo WiFi o VPN.']
+  descripcion_grupo_wifi_vpn text [note: 'Descripción del grupo WiFi o VPN.']
+
+  Note: '''
+  Catálogo de grupos WiFi o VPN.
+  Se comunica con usuarios_wifi_vpn y acceso_red.
+  '''
+}
+
+Table usuarios_wifi_vpn {
+  id_usuario_wifi_vpn int [pk, increment, note: 'PK técnica del usuario/cuenta WiFi o VPN.']
+  id_usuario int [not null, ref: > usuarios.id_usuario, note: 'FK al usuario dueño de la cuenta WiFi/VPN.']
+  id_grupo_wifi_vpn int [not null, ref: > grupo_wifi_vpn.id_grupo_wifi_vpn, note: 'FK al grupo WiFi o VPN asociado.']
+  usuario_wifi_vpn varchar(100) [not null, unique, note: 'Usuario o cuenta asignada para WiFi/VPN. Es independiente del usuario FileServer.']
+  tipo_usuario_wifi_vpn varchar(20) [not null, note: 'Tipo de cuenta o acceso: WIFI o VPN.']
+  id_estado_acceso_red int [not null, ref: > estado_acceso_red.id_estado_acceso_red, note: 'FK al estado del usuario o cuenta WiFi/VPN.']
+  fecha_creacion_usuario_wifi_vpn date [note: 'Fecha de creación de la cuenta WiFi/VPN.']
+
+  indexes {
+    (id_usuario, id_grupo_wifi_vpn, tipo_usuario_wifi_vpn) [unique]
+  }
+
+  Note: '''
+  Tabla separada de usuarios/cuentas WiFi y VPN.
+  Se comunica con usuarios, grupo_wifi_vpn, estado_acceso_red y acceso_red.
+  Se crea porque los usuarios de WiFi/VPN pueden ser diferentes a los usuarios FileServer.
+  '''
+}
+
+Table acceso_red {
+  id_acceso_red int [pk, increment, note: 'PK técnica del acceso a red.']
+  id_usuario_wifi_vpn int [not null, ref: > usuarios_wifi_vpn.id_usuario_wifi_vpn, note: 'FK al usuario/cuenta WiFi o VPN asignado.']
+  id_equipo int [ref: > equipos.id_equipo, note: 'FK opcional al equipo autorizado.']
+  id_mac_equipo int [ref: > mac_equipos.id_mac_equipo, note: 'FK opcional al registro de MAC del equipo.']
+  fecha_registro_acceso_red datetime [note: 'Fecha y hora de registro del acceso.']
+  id_estado_acceso_red int [not null, ref: > estado_acceso_red.id_estado_acceso_red, note: 'FK al estado del acceso específico.']
+
+  Note: '''
+  Accesos WiFi o VPN.
+  Se comunica con usuarios_wifi_vpn, equipos, mac_equipos y estado_acceso_red.
+  Permite controlar accesos asociados a usuario/cuenta WiFi/VPN, equipo y MAC.
+  '''
+}
+
+// =======================================================
+// 6. RED FÍSICA Y LÓGICA
+// =======================================================
+
+
+Table racks {
+  id_rack int [pk, increment, note: 'PK técnica del rack.']
+  id_ubicacion int [ref: > ubicaciones.id_ubicacion, note: 'FK a la ubicación física donde está el rack.']
+  numero_rack varchar(50) [not null, note: 'Número o identificador del rack. varchar porque puede contener letras y números.']
+  piso_rack_ubicacion varchar(50) [note: 'Piso asociado al rack dentro de la ubicación.']
+  numero_puertos_rack int [note: 'Número total de puertos o posiciones asociadas al rack, según inventario físico.']
+
+  indexes {
+    (id_ubicacion, numero_rack) [unique]
+  }
+
+  Note: '''
+  Racks físicos.
+  Se comunica con ubicaciones, switches y patch_panels.
+  Se elimina descripción y se usa numero_rack como identificador del rack.
+  '''
+}
+
+Table switches {
+  id_switch int [pk, increment, note: 'PK técnica del switch físico.']
+  id_rack int [ref: > racks.id_rack, note: 'FK al rack donde está instalado el switch.']
+  numero_switch varchar(50) [note: 'Número o identificador del switch.']
+  referencia_switch varchar(100) [note: 'Referencia específica del switch físico.']
+  fpoe_switch boolean [not null, default: false, note: 'Indica si el switch maneja PoE. true significa PoE y false significa no PoE.']
+  numero_puertos_switch int [note: 'Número total de puertos físicos del switch.']
+  serial_switch varchar(100) [unique, note: 'Serial físico del switch.']
+  ip_switch varchar(50) [note: 'Dirección IP del switch.']
+  marca_switch varchar(50) [note: 'Marca del switch.']
+
+  Note: '''
+  Inventario de switches físicos.
+  Se comunica con racks y puertos_switch.
+  Se usa numero_switch como identificador del switch, referencia_switch, fpoe_switch y numero_puertos_switch.
+  '''
+}
+
+Table patch_panels {
+  id_patch_panel int [pk, increment, note: 'PK técnica del patch panel. int autoincremental.']
+  id_rack int [not null, ref: > racks.id_rack, note: 'FK a racks. Indica en qué rack está ubicado el patch panel.']
+  numero_patch_panel varchar(50) [not null, note: 'Nombre o código del patch panel. varchar(50) permite PP1 u otros.']
+  numero_puertos_patch_panel int [note: 'Número total de puertos del patch panel.']
+  
+  indexes {
+    (id_rack, numero_patch_panel) [unique]
+  }
+
+  Note: '''
+  Registra patch panels dentro de racks.
+  Se comunica con racks y puertos_patch_panel.
+  Se crea porque un rack puede tener varios patch panels y cada patch panel muchos puertos.
+  '''
+}
+
+Table puertos_patch_panel {
+  id_puerto_patch_panel int [pk, increment, note: 'PK técnica del puerto de patch panel.']
+  id_patch_panel int [not null, ref: > patch_panels.id_patch_panel, note: 'FK al patch panel al que pertenece el puerto.']
+  numero_puerto_patch_panel varchar(50) [not null, note: 'Número o código del puerto del patch panel.']
+
+  indexes {
+    (id_patch_panel, numero_puerto_patch_panel) [unique]
+  }
+
+  Note: '''
+  Puertos de patch panel.
+  Se comunica con patch_panels.
+  '''
+}
+
+Table tipo_vlans {
+  id_vlan int [pk, increment, note: 'PK técnica de la VLAN. int autoincremental.']
+  numero_vlan int [not null, unique, note: 'Número de VLAN. int porque es un valor numérico. unique evita duplicados.']
+  nombre_vlan varchar(100) [note: 'Nombre descriptivo de la VLAN. varchar(100).']
+  tipo_vlan varchar(20) [note: 'Tipo de VLAN: nativa, current o default.']
+  Note: '''
+  Catálogo de VLANs.
+  Se comunica con conexiones
+  Se crea porque una VLAN puede usarse en muchas conexiones y debe controlarse frente a NAC/Forti.
+  '''
+}
+
+
+
+
+
+Table puertos_switch {
+  id_puerto int [pk, increment, note: 'PK técnica del puerto del switch. int autoincremental.']
+  id_switch int [not null, ref: > switches.id_switch, note: 'FK a switches. Indica a qué switch pertenece el puerto.']
+  numero_puerto_switch varchar(50) [not null, note: 'Número o código del puerto. varchar(50) permite P07, Gi1/0/1 u otros formatos.']
+
+  indexes {
+    (id_switch, numero_puerto_switch) [unique]
+  }
+
+  Note: '''
+  Puertos de switches.
+  Se comunica con switches y conexiones.
+  Se crea porque un switch tiene muchos puertos y cada puerto puede ser usado por conexiones de red.
+  '''
+}
+
+Table conexiones {
+  id_conexion int [pk, increment, note: 'PK técnica de la conexión.']
+  id_equipo int [not null, ref: > equipos.id_equipo, note: 'FK al equipo conectado o registrado.']
+  id_puerto int [ref: > puertos_switch.id_puerto, note: 'FK opcional al puerto del switch si la conexión es LAN.']
+  id_mac_equipo int [ref: > mac_equipos.id_mac_equipo, note: 'FK opcional al registro de MAC del equipo.']
+  id_vlan int [ref: > tipo_vlans.id_vlan, note: 'FK opcional a la VLAN usada en la conexión.']
+  fecha_conexion datetime [note: 'Fecha y hora de conexión o registro.']
+  id_estado_conexion int [not null, ref: > estado_conexion.id_estado_conexion, note: 'FK al estado general de la conexión.']
+
+  Note: '''
+  Relación entre equipos y red física o lógica.
+  Se comunica con equipos, puertos_switch, mac_equipos, tipo_vlans, y estado_conexion.
+  '''
+}
+
+// =======================================================
+// 7. RBAC: ROLES, PERMISOS Y CREDENCIALES DE APLICACIÓN
+// =======================================================
+// Control de acceso a nivel APLICACIÓN (no del servidor MariaDB).
+// Modelo clásico: usuario ↔ rol ↔ permiso atómico (formato modulo.accion).
+// Incluye credenciales con hash (bcrypt/argon2), MFA, intentos de login y sesiones.
+
+Table modulos_aplicacion {
+  id_modulo int [pk, increment, note: 'PK técnica del módulo.']
+  codigo_modulo varchar(50) [not null, unique, note: 'Código del módulo en MAYUSCULAS_SNAKE_CASE. CHECK regex ^[A-Z_]{3,50}$.']
+  nombre_modulo varchar(100) [not null, note: 'Nombre legible del módulo.']
+  descripcion_modulo varchar(255) [note: 'Descripción del módulo.']
+  orden_modulo int [not null, default: 0, note: 'Orden para mostrar en menús.']
+  activo_modulo tinyint [not null, default: 1, note: 'TINYINT(1) UNSIGNED + CHECK IN (0,1).']
+
+  Note: '''
+  Agrupa permisos por área funcional. Ej: USUARIOS, EQUIPOS, REPORTES, AUDITORIA, SEGURIDAD.
+  '''
+}
+
+Table permisos_aplicacion {
+  id_permiso int [pk, increment, note: 'PK técnica del permiso.']
+  id_modulo int [not null, ref: > modulos_aplicacion.id_modulo, note: 'FK al módulo padre.']
+  codigo_permiso varchar(100) [not null, unique, note: 'Formato modulo.accion en snake_case. CHECK regex ^[a-z_]+\\.[a-z_]+$.']
+  nombre_permiso varchar(150) [not null]
+  descripcion_permiso varchar(255)
+  tipo_accion varchar(20) [not null, note: 'ENUM(ver, crear, editar, eliminar, exportar, aprobar, admin).']
+  es_permiso_sistema tinyint [not null, default: 0, note: 'Si es 1, no se puede borrar (es del sistema).']
+
+  Note: '''
+  Permisos atómicos consultables vía v_permisos_efectivos_usuario o fn_usuario_tiene_permiso.
+  Ejemplos: usuarios.crear, equipos.editar, reportes.exportar.
+  '''
+}
+
+Table roles_aplicacion {
+  id_rol int [pk, increment, note: 'PK técnica del rol.']
+  codigo_rol varchar(50) [not null, unique, note: 'Código en MAYUSCULAS_SNAKE_CASE. CHECK regex.']
+  nombre_rol varchar(100) [not null]
+  descripcion_rol varchar(255)
+  es_rol_sistema tinyint [not null, default: 0]
+  activo_rol tinyint [not null, default: 1]
+  deleted_at datetime [note: 'Soft-delete.']
+
+  Note: '''
+  Roles predefinidos del sistema: ADMIN (43 permisos), SOPORTE_TI (31), AUDITOR (17),
+  CONSULTA (13), SUPERVISOR (10). La aplicación puede crear roles adicionales.
+  '''
+}
+
+Table rol_permisos {
+  id_rol_permiso int [pk, increment]
+  id_rol int [not null, ref: > roles_aplicacion.id_rol]
+  id_permiso int [not null, ref: > permisos_aplicacion.id_permiso]
+  asignado_at datetime [not null]
+  asignado_por int [ref: > usuarios.id_usuario, note: 'Usuario que asignó el permiso al rol.']
+
+  indexes {
+    (id_rol, id_permiso) [unique]
+  }
+
+  Note: 'Pivote N:M roles ↔ permisos.'
+}
+
+Table usuario_roles {
+  id_usuario_rol int [pk, increment]
+  id_usuario int [not null, ref: > usuarios.id_usuario]
+  id_rol int [not null, ref: > roles_aplicacion.id_rol]
+  fecha_asignacion datetime [not null]
+  fecha_expiracion datetime [note: 'NULL = sin expiración. CHECK exige > fecha_asignacion.']
+  asignado_por int [ref: > usuarios.id_usuario]
+  motivo_asignacion varchar(255)
+  activo_asignacion tinyint [not null, default: 1]
+
+  indexes {
+    (id_usuario, id_rol) [unique]
+  }
+
+  Note: '''
+  Asignación de roles a usuarios. Soporta roles temporales con fecha_expiracion.
+  La vista v_permisos_efectivos_usuario filtra por vigencia automáticamente.
+  '''
+}
+
+Table credenciales_aplicacion {
+  id_credencial int [pk, increment]
+  id_usuario int [not null, unique, ref: > usuarios.id_usuario, note: 'FK 1:1 con usuario.']
+  username_aplicacion varchar(100) [not null, unique, note: 'CHECK regex ^[a-zA-Z0-9_.\\-]{3,100}$ — bloquea SQLi en login.']
+  password_hash varchar(255) [not null, note: 'CHECK regex exige formato bcrypt ($2[ayb]$) o argon2 ($argon2id$) o scrypt. RECHAZA texto plano.']
+  password_algoritmo varchar(20) [not null, default: 'bcrypt', note: 'ENUM(bcrypt, argon2id, scrypt).']
+  mfa_secret_encrypted varchar(255) [note: 'Secret TOTP encriptado por la aplicación.']
+  mfa_habilitado tinyint [not null, default: 0]
+  mfa_backup_codes_hash text [note: 'Hashes de códigos de respaldo MFA.']
+  intentos_fallidos tinyint [not null, default: 0, note: 'Se incrementa en cada fallo. Tras 5 → bloqueado_hasta = NOW + 15 min.']
+  bloqueado_hasta datetime
+  password_cambiado_at datetime [not null]
+  password_expira_at datetime [note: 'NULL = sin expiración de password.']
+  forzar_cambio_password tinyint [not null, default: 0]
+  ultimo_login_at datetime
+  ultimo_login_ip varchar(45) [note: 'IPv4 o IPv6.']
+  ultimo_login_exitoso_at datetime
+  deleted_at datetime
+
+  Note: '''
+  Credenciales separadas de la tabla usuarios por seguridad: solo la app las lee.
+  El CHECK chk_cred_hash_no_plano garantiza que password_hash respete formato bcrypt/argon2/scrypt.
+  Bloqueo automático tras 5 intentos fallidos vía SP sp_intentar_login.
+  '''
+}
+
+Table intentos_login {
+  id_intento bigint [pk, increment]
+  username_intento varchar(100) [not null]
+  id_usuario int [ref: > usuarios.id_usuario, note: 'NULL si el username no corresponde a un usuario real.']
+  ip_origen varchar(45)
+  user_agent varchar(500)
+  exitoso tinyint [not null]
+  motivo_fallo varchar(100) [note: 'username_invalido / usuario_no_existe / usuario_bloqueado / password_incorrecta.']
+  intento_at datetime [not null, note: 'DATETIME(6) — precisión de microsegundos.']
+
+  indexes {
+    (username_intento, intento_at)
+    (ip_origen, intento_at)
+  }
+
+  Note: 'Auditoría de intentos de login. Registra TODO intento (fallido y exitoso).'
+}
+
+Table sesiones_aplicacion {
+  id_sesion varchar(64) [pk, note: 'Token de sesión (UUID hex o random 64 chars).']
+  id_usuario int [not null, ref: > usuarios.id_usuario]
+  ip_origen varchar(45)
+  user_agent varchar(500)
+  iniciada_at datetime [not null, note: 'DATETIME(6).']
+  expira_at datetime [not null, note: 'CHECK exige expira_at > iniciada_at.']
+  ultima_actividad_at datetime [not null]
+  cerrada_at datetime
+  motivo_cierre varchar(30) [note: 'ENUM(logout, expiracion, forzado, password_cambiado).']
+
+  Note: 'Sesiones activas. La app refresca ultima_actividad_at en cada request.'
+}

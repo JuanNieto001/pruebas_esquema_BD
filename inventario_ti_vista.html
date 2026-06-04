@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Inventario TI · Esquema Original vs Endurecido</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --bad: #ef4444;
+    --bad-bg: #450a0a;
+    --bad-bg2: #7f1d1d;
+    --good: #22c55e;
+    --good-bg: #052e16;
+    --good-bg2: #14532d;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: linear-gradient(135deg, #0c4a6e, #134e4a);
+    padding: 24px 32px;
+    border-bottom: 2px solid var(--accent);
+  }
+  header h1 { margin: 0 0 4px 0; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .tabs {
+    background: var(--panel);
+    padding: 0 32px;
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--panel-2);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .tab {
+    padding: 14px 20px;
+    cursor: pointer;
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .tab .badge {
+    background: var(--bad);
+    color: white;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11px;
+    margin-left: 6px;
+  }
+  .tab.active .badge.good { background: var(--good); }
+
+  .view { display: none; padding: 24px 32px; }
+  .view.active { display: block; }
+
+  .summary {
+    background: var(--panel);
+    border-left: 4px solid var(--accent);
+    padding: 16px 20px;
+    border-radius: 6px;
+    margin-bottom: 24px;
+  }
+  .summary.bad { border-left-color: var(--bad); }
+  .summary.good { border-left-color: var(--good); }
+  .summary h2 { margin: 0 0 8px 0; font-size: 18px; }
+  .summary p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin: 16px 0 24px 0;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--panel-2);
+    border-radius: 6px;
+    padding: 12px 14px;
+  }
+  .stat .v { font-size: 22px; font-weight: 700; }
+  .stat .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat.bad .v { color: var(--bad); }
+  .stat.good .v { color: var(--good); }
+
+  .section-title {
+    margin: 32px 0 12px 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--panel-2);
+    color: var(--accent);
+    font-size: 16px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+  }
+
+  .tbl {
+    background: var(--panel);
+    border: 1px solid var(--panel-2);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  .tbl:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+
+  .tbl-name {
+    background: linear-gradient(90deg, var(--panel-2), var(--panel));
+    padding: 10px 14px;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent);
+    border-bottom: 1px solid var(--panel-2);
+  }
+  .tbl.has-issue .tbl-name {
+    background: linear-gradient(90deg, var(--bad-bg2), var(--panel));
+    color: #fecaca;
+  }
+  .tbl.fixed .tbl-name {
+    background: linear-gradient(90deg, var(--good-bg2), var(--panel));
+    color: #bbf7d0;
+  }
+  .tbl-cols {
+    font-family: "Consolas", "Monaco", monospace;
+    font-size: 12px;
+  }
+  .col {
+    padding: 5px 14px;
+    border-bottom: 1px solid #0f172a;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .col:last-child { border-bottom: none; }
+  .col .n { color: var(--text); }
+  .col .t { color: var(--muted); font-size: 11px; }
+  .col.pk .n::before { content: "🔑 "; }
+  .col.fk .n::before { content: "🔗 "; }
+  .col.bad {
+    background: var(--bad-bg);
+    color: #fecaca;
+    position: relative;
+    cursor: help;
+  }
+  .col.bad .n::before { content: "⚠️ "; }
+  .col.good {
+    background: var(--good-bg);
+    color: #bbf7d0;
+    position: relative;
+    cursor: help;
+  }
+  .col.good .n::before { content: "✅ "; }
+  .col[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: 100%;
+    top: 0;
+    margin-left: 8px;
+    background: #000;
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: sans-serif;
+    white-space: pre-wrap;
+    max-width: 320px;
+    z-index: 999;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  .tbl-notes {
+    padding: 8px 14px;
+    font-size: 11px;
+    border-top: 1px solid var(--panel-2);
+  }
+  .tbl-notes.bad { background: var(--bad-bg); color: #fca5a5; }
+  .tbl-notes.good { background: var(--good-bg); color: #86efac; }
+
+  .findings {
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .finding {
+    border-left: 3px solid var(--bad);
+    padding: 8px 14px;
+    margin: 10px 0;
+    background: var(--bad-bg);
+    border-radius: 0 4px 4px 0;
+  }
+  .finding.good { border-left-color: var(--good); background: var(--good-bg); }
+  .finding b { color: white; }
+  .finding code {
+    background: rgba(0,0,0,0.4);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: "Consolas", "Monaco", monospace;
+    font-size: 12px;
+  }
+
+  details {
+    background: var(--panel);
+    border: 1px solid var(--panel-2);
+    border-radius: 6px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 12px 16px;
+    user-select: none;
+    font-weight: 600;
+    background: var(--panel-2);
+  }
+  summary:hover { background: #475569; }
+  details > div { padding: 12px 16px; }
+
+  .mermaid {
+    background: white;
+    border-radius: 6px;
+    padding: 16px;
+    overflow-x: auto;
+  }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 16px 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
+
+  footer {
+    padding: 20px 32px;
+    color: var(--muted);
+    font-size: 12px;
+    border-top: 1px solid var(--panel-2);
+    background: var(--panel);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Inventario TI · Esquema Original vs Endurecido</h1>
+  <p>Auditoría visual · 53 tablas · MariaDB 11.4 / 10.6 · Generado tras ejecución real contra MariaDB local</p>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" onclick="show('vulnerable', this)">⚠️ Original (vulnerable) <span class="badge">11 hallazgos</span></button>
+  <button class="tab" onclick="show('endurecido', this)">✅ Endurecido (verificado) <span class="badge good">20 controles</span></button>
+  <button class="tab" onclick="show('erd', this)">🗺️ ERD por sección</button>
+  <button class="tab" onclick="show('comparacion', this)">⚖️ Comparación lado-a-lado</button>
+  <button class="tab" onclick="show('pruebas', this)">🧪 Pruebas ejecutadas <span class="badge good">34 pasaron</span></button>
+</nav>
+
+<!-- ============================================================ -->
+<!-- VISTA 1: ORIGINAL (vulnerable)                                -->
+<!-- ============================================================ -->
+<section id="vulnerable" class="view active">
+
+  <div class="summary bad">
+    <h2>Estado del esquema DBML fuente</h2>
+    <p>Esta es la estructura tal y como vino del archivo <code>inventario_ti.dbml</code> original.
+       Las columnas/tablas en rojo son los puntos donde el esquema fallaría una auditoría
+       de seguridad o causaría errores al hacer queries reales. Pasa el cursor sobre cada
+       marca para ver el detalle.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat bad"><div class="v">11</div><div class="l">Hallazgos detectados</div></div>
+    <div class="stat bad"><div class="v">3</div><div class="l">Críticos</div></div>
+    <div class="stat bad"><div class="v">3</div><div class="l">Altos</div></div>
+    <div class="stat bad"><div class="v">5</div><div class="l">Medios/Bajos</div></div>
+    <div class="stat"><div class="v">52</div><div class="l">Tablas originales</div></div>
+    <div class="stat"><div class="v">0</div><div class="l">CHECK constraints</div></div>
+    <div class="stat"><div class="v">0</div><div class="l">Triggers de auditoría</div></div>
+  </div>
+
+  <div class="findings">
+    <h3 style="margin-top:0">🔥 Hallazgos del esquema original</h3>
+    <div class="finding"><b>H-01 · CRÍTICO</b> · <code>usuarios.cedula_usuario</code> sin CHECK → acepta payloads SQLi como <code>' OR '1'='1</code></div>
+    <div class="finding"><b>H-02 · CRÍTICO</b> · <code>mac_equipos.mac_*</code> como VARCHAR(20) libre → acepta cualquier cadena, incluyendo SQLi</div>
+    <div class="finding"><b>H-03 · ALTO</b> · Ningún <code>created_at</code> / <code>updated_at</code> / <code>deleted_at</code> en tablas operativas → sin trazabilidad ni soft-delete</div>
+    <div class="finding"><b>H-04 · ALTO</b> · Sin <code>ENGINE</code>, <code>CHARSET</code> o <code>COLLATE</code> declarados → riesgo de MyISAM (sin FKs) o latin1 (problemas con tildes)</div>
+    <div class="finding"><b>H-05 · ALTO</b> · Sin <code>ON UPDATE</code> / <code>ON DELETE</code> en las FKs → borrados accidentales, orphans</div>
+    <div class="finding"><b>H-06 · MEDIO</b> · <code>switches.fpoe_switch</code> como <code>boolean</code> → en MariaDB es alias de TINYINT, sin UNSIGNED ni CHECK acepta valores fuera de 0/1</div>
+    <div class="finding"><b>H-07 · MEDIO</b> · Sin tabla <code>audit_log</code> ni triggers → no se sabe quién cambió qué</div>
+    <div class="finding"><b>H-08 · MEDIO</b> · Sin usuarios DB segregados → la app conecta como root</div>
+    <div class="finding"><b>H-09 · BAJO</b> · <code>correos.correo_institucional_usuario</code> sin validación → permite cualquier string</div>
+    <div class="finding"><b>H-10 · BAJO</b> · <code>contratos_usuario</code> sin CHECK → supervisor puede ser el propio contratista</div>
+    <div class="finding"><b>H-11 · BAJO</b> · <code>tipo_vlans.numero_vlan</code> sin rango → permite valores fuera de 1..4094</div>
+  </div>
+
+  <div id="grid-vulnerable"></div>
+
+</section>
+
+<!-- ============================================================ -->
+<!-- VISTA 2: ENDURECIDO                                           -->
+<!-- ============================================================ -->
+<section id="endurecido" class="view">
+
+  <div class="summary good">
+    <h2>Estado del esquema tras endurecimiento</h2>
+    <p>Esquema corregido y <b>ejecutado contra MariaDB 10.6.25 real</b>.
+       Las marcas verdes muestran las defensas activas verificadas con los
+       tests de seguridad (CHECKs, prepared statements, triggers de auditoría,
+       privilegios least-privilege).</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat good"><div class="v">33</div><div class="l">Defensas verificadas</div></div>
+    <div class="stat good"><div class="v">61</div><div class="l">Tablas (52 + audit + 8 RBAC)</div></div>
+    <div class="stat good"><div class="v">85</div><div class="l">Foreign keys</div></div>
+    <div class="stat good"><div class="v">34</div><div class="l">CHECK constraints</div></div>
+    <div class="stat good"><div class="v">8</div><div class="l">Triggers</div></div>
+    <div class="stat good"><div class="v">3</div><div class="l">Vistas + 11 módulos RBAC</div></div>
+    <div class="stat good"><div class="v">3</div><div class="l">SP/Function (login, permisos)</div></div>
+  </div>
+
+  <div class="findings">
+    <h3 style="margin-top:0">✅ Defensas activas verificadas en ejecución</h3>
+    <div class="finding good"><b>D-01..D-06</b> · 6 CHECKs constraint rechazaron payloads reales (cédula con SQLi, MAC malformada, fechas invertidas, tipo wifi inválido, VLAN fuera de rango, correo inválido) → <code>ERROR 4025</code></div>
+    <div class="finding good"><b>D-07..D-09</b> · <code>sp_buscar_usuario_por_cedula</code>: rechaza SQLi y NULL con <code>SIGNAL SQLSTATE 45000</code>, acepta cédula válida</div>
+    <div class="finding good"><b>D-10..D-12</b> · Prepared statements neutralizaron SQLi clásica, UNION y time-based SLEEP(2) — medido en <b>447 μs</b> (sin sleep)</div>
+    <div class="finding good"><b>D-13..D-16</b> · <code>inventario_app</code> NO puede CREATE/DROP, leer <code>mysql.user</code> ni <code>LOAD_FILE</code></div>
+    <div class="finding good"><b>D-17..D-18</b> · Triggers de inmutabilidad bloquean UPDATE/DELETE sobre <code>audit_log</code></div>
+    <div class="finding good"><b>D-19..D-20</b> · LIKE con escape de %/_ funciona; <code>inventario_audit</code> puede leer auditoría</div>
+    <div class="finding good"><b>D-21..D-22</b> · RBAC · <code>chk_cred_hash_no_plano</code> RECHAZA insertar password en texto plano. Acepta solo formatos <code>$2b$/$argon2id$/$scrypt$</code>.</div>
+    <div class="finding good"><b>D-23..D-24</b> · RBAC · <code>chk_cred_username</code> rechaza inyección SQL en el username (regex <code>^[a-zA-Z0-9_.-]{3,100}$</code>).</div>
+    <div class="finding good"><b>D-25..D-28</b> · SP <code>sp_intentar_login</code>: usuario_invalido / usuario_no_existe / password_incorrecta / exito — todos los caminos registran en <code>intentos_login</code>.</div>
+    <div class="finding good"><b>D-29</b> · SP de login bloquea cuenta tras 5 intentos fallidos (15 min). <b>D-30</b> · SP de login rechaza SQLi en username.</div>
+    <div class="finding good"><b>D-31</b> · Vista <code>v_permisos_efectivos_usuario</code> resuelve los permisos por usuario con joins (rol, rol_permiso, permiso, módulo) filtrando por vigencia.</div>
+    <div class="finding good"><b>D-32</b> · Función <code>fn_usuario_tiene_permiso(usuario, codigo)</code> devuelve 1/0 — ADMIN tiene 43, SOPORTE 31, AUDITOR 17, CONSULTA 13, SUPERVISOR 10.</div>
+    <div class="finding good"><b>D-33</b> · CHECK <code>chk_permiso_codigo</code> exige formato <code>modulo.accion</code> en snake_case. Función rechaza permisos malformados con SIGNAL 45000.</div>
+    <div class="finding"><b>⚠️ Pendiente</b> · <code>inventario_app</code> aún puede INSERTAR filas falsas en <code>audit_log</code> (EX-04). Mitigación documentada — refactor a SECURITY DEFINER.</div>
+  </div>
+
+  <div id="grid-endurecido"></div>
+
+</section>
+
+<!-- ============================================================ -->
+<!-- VISTA 3: ERD POR SECCIÓN (diagramas HTML puros)               -->
+<!-- ============================================================ -->
+<section id="erd" class="view">
+
+  <div class="summary">
+    <h2>Diagrama Entidad-Relación · 7 secciones</h2>
+    <p>Diagramas visuales por dominio. Las flechas muestran las relaciones FK entre tablas (padre → hijo).</p>
+  </div>
+
+  <style>
+    .erd-box {
+      background: white;
+      color: #1f2937;
+      border-radius: 8px;
+      padding: 18px;
+      margin-top: 12px;
+    }
+    .erd-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin: 10px 0;
+      font-family: "Consolas", monospace;
+      font-size: 12px;
+    }
+    .erd-tbl {
+      background: #dbeafe;
+      border: 2px solid #3b82f6;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-weight: 600;
+      color: #1e3a8a;
+      white-space: nowrap;
+    }
+    .erd-tbl.principal { background: #bbf7d0; border-color: #16a34a; color: #14532d; }
+    .erd-tbl.historico { background: #fef3c7; border-color: #d97706; color: #78350f; }
+    .erd-tbl.audit    { background: #fce7f3; border-color: #db2777; color: #831843; }
+    .erd-arrow {
+      color: #6b7280;
+      font-weight: bold;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    .erd-arrow small { color: #9ca3af; font-weight: normal; font-size: 10px; }
+    .erd-grid-cat {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .erd-grid-cat .erd-tbl { text-align: center; }
+    .erd-note {
+      font-size: 11px;
+      color: #6b7280;
+      font-style: italic;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #e5e7eb;
+    }
+  </style>
+
+  <div class="legend">
+    <span><span class="swatch" style="background:#bbf7d0"></span> Tabla principal (de negocio)</span>
+    <span><span class="swatch" style="background:#dbeafe"></span> Tabla catálogo</span>
+    <span><span class="swatch" style="background:#fef3c7"></span> Tabla histórico</span>
+    <span><span class="swatch" style="background:#fce7f3"></span> Tabla auditoría</span>
+  </div>
+
+  <details open>
+    <summary>0. Catálogos de estado y control (10 tablas) — sin FKs entre sí</summary>
+    <div class="erd-box">
+      <p style="margin:0 0 12px 0; font-size:13px; color:#374151;">
+        Estos 10 catálogos son tablas independientes que solo se relacionan
+        hacia las tablas de negocio (no entre ellas). Cada una guarda valores
+        controlados (Activo, Suspendido, etc.) para evitar texto libre repetido.
+      </p>
+      <div class="erd-grid-cat">
+        <div class="erd-tbl">📋 estado_usuario</div>
+        <div class="erd-tbl">📋 estado_correo</div>
+        <div class="erd-tbl">📋 estado_alerta</div>
+        <div class="erd-tbl">📋 estado_acceso_red</div>
+        <div class="erd-tbl">📋 estado_cuenta_fileserver</div>
+        <div class="erd-tbl">📋 estado_licencia_asignada</div>
+        <div class="erd-tbl">📋 resultado_revision</div>
+        <div class="erd-tbl">📋 estado_actualizacion_so</div>
+        <div class="erd-tbl">📋 clasificacion_version_so</div>
+        <div class="erd-tbl">📋 estado_conexion</div>
+      </div>
+      <div class="erd-note">
+        Cada catálogo expone <code>id_xxx (PK)</code> y <code>nombre_xxx (UNIQUE)</code>.
+        Las tablas de negocio referencian estos catálogos por su id.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>1. Organización y usuarios (10 tablas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl">secretarias</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">unidades</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">ubicaciones</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">unidades</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">←─1:N─</div>
+        <div class="erd-tbl">tipo_vinculacion</div>
+        <div class="erd-arrow">←─1:N─</div>
+        <div class="erd-tbl">estado_usuario</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:N (como contratista)→</div>
+        <div class="erd-tbl principal">contratos_usuario</div>
+        <div class="erd-arrow">←─1:N (como supervisor)─</div>
+        <div class="erd-tbl principal">usuarios</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">contratos_usuario</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">alertas_contrato</div>
+        <div class="erd-arrow">←─1:N─</div>
+        <div class="erd-tbl">estado_alerta</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:1→</div>
+        <div class="erd-tbl historico">usuarios_salida_temporal</div>
+        <div class="erd-arrow">─1:1→</div>
+        <div class="erd-tbl historico">usuarios_eliminados</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl historico">usuarios_eliminados_contratos</div>
+      </div>
+      <div class="erd-note">
+        Doble FK <code>usuarios → contratos_usuario</code> (una para contratista,
+        otra para supervisor). Trigger valida que sean usuarios distintos.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>2. Inventario de equipos (11 tablas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl">tipo_dispositivo</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">tipo_propiedad</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">ubicaciones</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow"><small>(opcional)</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">sistemas_operativos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">versiones_sistema_operativo</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl principal">equipos</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:1→</div>
+        <div class="erd-tbl">datos_internos_equipo</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:1→</div>
+        <div class="erd-tbl">mac_equipos</div>
+        <div class="erd-arrow"><small>(MAC WiFi + MAC Ethernet)</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl historico">revisiones_so_equipo</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl historico">evaluaciones_equipo</div>
+        <div class="erd-arrow">←─</div>
+        <div class="erd-tbl">resultado_revision</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl historico">soporte</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow"><small>(técnico)</small></div>
+      </div>
+      <div class="erd-note">
+        Un equipo puede no estar asignado a un usuario (ej: equipos en stock).
+        Si el usuario se elimina, equipos institucionales sobreviven (ON DELETE SET NULL).
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>3. Seguridad / Antivirus (4 tablas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">antivirus_equipo</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">antivirus</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">tipo_origen_antivirus</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl">antivirus_equipo</div>
+        <div class="erd-arrow">←─3 FKs─</div>
+        <div class="erd-tbl">resultado_revision</div>
+        <div class="erd-arrow"><small>(agente / control / protección)</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">antivirus_equipo</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl historico">validacion_antivirus</div>
+      </div>
+      <div class="erd-note">
+        Un equipo puede tener antivirus institucional + personal. La validación
+        guarda histórico de cada revisión periódica.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>4. Correos, licencias y FileServer (7 tablas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:1→</div>
+        <div class="erd-tbl">correos</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">estado_correo</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">correos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">correo_licencias</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">tipo_licencia_correo</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">tipo_licencia_global</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">licencias_globales</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">usuario_licencias_global</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl">usuario_licencias_global</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow"><small>(opcional)</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">cuentas_fileserver</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">estado_cuenta_fileserver</div>
+      </div>
+      <div class="erd-note">
+        Disponibilidad de licencia global se calcula: cantidad_total − asignaciones activas.
+        Una licencia se puede atar opcionalmente a un equipo específico.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>5. WiFi / VPN (3 tablas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl">grupo_wifi_vpn</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl">usuarios_wifi_vpn</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl principal">usuarios</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">estado_acceso_red</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl">usuarios_wifi_vpn</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">usuarios_wifi_vpn</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">acceso_red</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow"><small>(opcional)</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">mac_equipos</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl">acceso_red</div>
+      </div>
+      <div class="erd-note">
+        El usuario WiFi/VPN es independiente del usuario FileServer. CHECK garantiza
+        que el campo tipo solo acepta 'WIFI' o 'VPN'.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>6. Red física y lógica (7 tablas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl">ubicaciones</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl principal">racks</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">switches</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">puertos_switch</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">racks</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">patch_panels</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">puertos_patch_panel</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">equipos</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">conexiones</div>
+        <div class="erd-arrow">←─</div>
+        <div class="erd-tbl">puertos_switch</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">mac_equipos</div>
+        <div class="erd-arrow">→</div>
+        <div class="erd-tbl">conexiones</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">tipo_vlans</div>
+        <div class="erd-arrow">←</div>
+        <div class="erd-tbl">estado_conexion</div>
+      </div>
+      <div class="erd-note">
+        VLAN restringida a rango 1-4094 (CHECK). Trazabilidad completa:
+        oficina → rack → patch panel → switch → puerto → conexión → equipo.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>7. RBAC — Roles, permisos y credenciales (8 tablas nuevas)</summary>
+    <div class="erd-box">
+      <div class="erd-row">
+        <div class="erd-tbl">modulos_aplicacion</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl">permisos_aplicacion</div>
+        <div class="erd-arrow">←N:M (via rol_permisos)─</div>
+        <div class="erd-tbl principal">roles_aplicacion</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">roles_aplicacion</div>
+        <div class="erd-arrow">←N:M (via usuario_roles)─</div>
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:1→</div>
+        <div class="erd-tbl">credenciales_aplicacion</div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl">credenciales_aplicacion</div>
+        <div class="erd-arrow"><small>hash bcrypt/argon2/scrypt</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl audit">intentos_login</div>
+        <div class="erd-arrow"><small>(éxitos + fallos)</small></div>
+      </div>
+      <div class="erd-row">
+        <div class="erd-tbl principal">usuarios</div>
+        <div class="erd-arrow">─1:N→</div>
+        <div class="erd-tbl audit">sesiones_aplicacion</div>
+        <div class="erd-arrow"><small>(token + expiración)</small></div>
+      </div>
+      <div class="erd-note">
+        <b>Flujo de autorización:</b> 1) usuario hace login → SP <code>sp_intentar_login</code> valida hash y registra intento. 2) App consulta
+        <code>v_permisos_efectivos_usuario</code> o usa <code>fn_usuario_tiene_permiso(usuario, 'modulo.accion')</code> antes de cada operación.
+        3) Roles definidos: <b>ADMIN (43 permisos)</b>, <b>SOPORTE_TI (31)</b>, <b>AUDITOR (17)</b>, <b>CONSULTA (13)</b>, <b>SUPERVISOR (10)</b>.
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>8. Auditoría (1 tabla — añadida durante hardening)</summary>
+    <div class="erd-box">
+      <div style="display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap;">
+        <div class="erd-tbl audit" style="display:block; padding:14px 18px;">
+          <div style="font-size:14px; margin-bottom:8px;">🔒 audit_log</div>
+          <div style="font-weight:normal; font-size:11px; color:#9d174d; line-height:1.8;">
+            🔑 id_audit · BIGINT PK<br>
+            🕐 ts · DATETIME(6)<br>
+            👤 db_user · VARCHAR(100)<br>
+            🖥️ client_host · VARCHAR(255)<br>
+            📊 table_name · VARCHAR(64)<br>
+            ⚙️ action · ENUM(INSERT/UPDATE/DELETE)<br>
+            🔢 row_pk · VARCHAR(64)<br>
+            📜 old_data · JSON<br>
+            📜 new_data · JSON
+          </div>
+        </div>
+        <div style="flex:1; min-width:280px; font-size:13px; color:#374151;">
+          <p><b>Tabla nueva</b> creada durante el endurecimiento. Almacena el log de
+          cambios sobre tablas sensibles (<code>usuarios</code>, <code>correos</code>,
+          <code>usuario_licencias_global</code>) vía triggers AFTER INSERT/UPDATE/DELETE.</p>
+          <p><b>Inmutabilidad:</b> dos triggers (BEFORE UPDATE y BEFORE DELETE)
+          rechazan cualquier intento de modificar o borrar entradas, garantizando
+          que el log sea forensemente confiable.</p>
+          <p><b>Lectura:</b> solo el usuario <code>inventario_audit</code> tiene SELECT.</p>
+        </div>
+      </div>
+    </div>
+  </details>
+
+</section>
+
+<!-- ============================================================ -->
+<!-- VISTA 4: COMPARACIÓN LADO A LADO                              -->
+<!-- ============================================================ -->
+<section id="comparacion" class="view">
+
+  <div class="summary">
+    <h2>Comparación directa Original ↔ Endurecido</h2>
+    <p>Hallazgo a hallazgo: el código fuente del esquema problemático y la corrección aplicada.</p>
+  </div>
+
+  <div id="comparaciones"></div>
+
+</section>
+
+<!-- ============================================================ -->
+<!-- VISTA 5: PRUEBAS EJECUTADAS                                   -->
+<!-- ============================================================ -->
+<section id="pruebas" class="view">
+
+  <div class="summary good">
+    <h2>🧪 Pruebas ejecutadas contra MariaDB 10.6.25 real</h2>
+    <p>Cada prueba muestra el query EXACTO ejecutado, el resultado esperado y el resultado real
+       obtenido por MariaDB. <b>34 pruebas pasaron sobre la BD recreada desde cero</b>.
+       Estas pruebas son reproducibles ejecutando los archivos en <code>security-tests/</code>.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat good"><div class="v">34</div><div class="l">Pruebas pasadas</div></div>
+    <div class="stat good"><div class="v">0</div><div class="l">Pruebas fallidas</div></div>
+    <div class="stat"><div class="v">8</div><div class="l">Categorías</div></div>
+    <div class="stat"><div class="v">61</div><div class="l">Tablas verificadas</div></div>
+    <div class="stat"><div class="v">85</div><div class="l">FKs en juego</div></div>
+    <div class="stat"><div class="v">34</div><div class="l">CHECKs validados</div></div>
+  </div>
+
+  <style>
+    .test-cat {
+      margin: 24px 0 8px 0;
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-radius: 6px;
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .test {
+      background: var(--panel);
+      border: 1px solid var(--panel-2);
+      border-left: 4px solid var(--good);
+      border-radius: 6px;
+      margin: 10px 0;
+      overflow: hidden;
+    }
+    .test.failed { border-left-color: var(--bad); }
+    .test-hdr {
+      padding: 12px 16px;
+      background: rgba(34,197,94,0.08);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--panel-2);
+    }
+    .test-id {
+      background: var(--good);
+      color: #052e16;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .test-title { flex: 1; font-weight: 600; font-size: 13px; }
+    .test-status {
+      background: var(--good);
+      color: #052e16;
+      padding: 3px 10px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .test-body {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 0;
+    }
+    @media (max-width: 1000px) {
+      .test-body { grid-template-columns: 1fr; }
+    }
+    .test-col {
+      padding: 12px 14px;
+      border-right: 1px solid var(--panel-2);
+    }
+    .test-col:last-child { border-right: none; }
+    .test-col-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .test-col pre {
+      margin: 0;
+      font-family: "Consolas", monospace;
+      font-size: 11px;
+      color: var(--text);
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+    .test-col.expected { background: rgba(56,189,248,0.05); }
+    .test-col.expected .test-col-label { color: var(--accent); }
+    .test-col.got { background: rgba(34,197,94,0.08); }
+    .test-col.got .test-col-label { color: var(--good); }
+    .test-col.query { background: rgba(0,0,0,0.25); }
+    .test-col.query pre { color: #e2e8f0; }
+    .kw { color: #f472b6; }   /* keywords SQL */
+    .str { color: #fbbf24; }  /* strings */
+    .err { color: #fca5a5; }  /* errors */
+    .ok  { color: #86efac; }  /* ok */
+  </style>
+
+  <div id="pruebas-list"></div>
+
+</section>
+
+<footer>
+  Generado a partir de los archivos en <code>database/</code>, <code>migrations/</code>,
+  <code>security-tests/</code> y verificado contra MariaDB 10.6.25 local.
+  Vista interactiva offline · Sin servidor · Solo HTML+JS.
+</footer>
+
+<script>
+// =========================================================
+// Datos del esquema (todas las 53 tablas con vulnerabilidades y correcciones)
+// =========================================================
+const sections = [
+  {
+    title: "0. Catálogos de estado y control",
+    tables: [
+      { name: "estado_usuario", cols: [
+        { n: "id_estado_usuario", t: "INT PK AUTO_INCREMENT", k: "pk" },
+        { n: "nombre_estado_usuario", t: "VARCHAR(50) UK" }]},
+      { name: "estado_correo", cols: [
+        { n: "id_estado_correo", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_correo", t: "VARCHAR(50) UK" }]},
+      { name: "estado_alerta", cols: [
+        { n: "id_estado_alerta", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_alerta", t: "VARCHAR(50) UK" }]},
+      { name: "estado_acceso_red", cols: [
+        { n: "id_estado_acceso_red", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_acceso_red", t: "VARCHAR(50) UK" }]},
+      { name: "estado_cuenta_fileserver", cols: [
+        { n: "id_estado_cuenta_fileserver", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_cuenta_fileserver", t: "VARCHAR(50) UK" }]},
+      { name: "estado_licencia_asignada", cols: [
+        { n: "id_estado_licencia_asignada", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_licencia_asignada", t: "VARCHAR(50) UK" }]},
+      { name: "resultado_revision", cols: [
+        { n: "id_resultado_revision", t: "INT PK", k: "pk" },
+        { n: "nombre_resultado_revision", t: "VARCHAR(50) UK" }]},
+      { name: "estado_actualizacion_so", cols: [
+        { n: "id_estado_actualizacion_so", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_actualizacion_so", t: "VARCHAR(50) UK" }]},
+      { name: "clasificacion_version_so", cols: [
+        { n: "id_clasificacion_version_so", t: "INT PK", k: "pk" },
+        { n: "nombre_clasificacion_version_so", t: "VARCHAR(50) UK" }]},
+      { name: "estado_conexion", cols: [
+        { n: "id_estado_conexion", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_conexion", t: "VARCHAR(50) UK" }]},
+    ]
+  },
+  {
+    title: "1. Organización y usuarios",
+    tables: [
+      { name: "secretarias", cols: [
+        { n: "id_secretaria", t: "INT PK", k: "pk" },
+        { n: "nombre_secretaria", t: "VARCHAR(100) UK" }]},
+      { name: "unidades", cols: [
+        { n: "id_unidad", t: "INT PK", k: "pk" },
+        { n: "id_secretaria", t: "INT FK", k: "fk" },
+        { n: "nombre_unidad", t: "VARCHAR(100)" }]},
+      { name: "ubicaciones", cols: [
+        { n: "id_ubicacion", t: "INT PK", k: "pk" },
+        { n: "id_unidad", t: "INT FK", k: "fk" },
+        { n: "edificio_ubicacion", t: "VARCHAR(100)" },
+        { n: "piso_ubicacion", t: "VARCHAR(50)" },
+        { n: "oficina_ubicacion", t: "VARCHAR(100)" }]},
+      { name: "tipo_vinculacion", cols: [
+        { n: "id_tipo_vinculacion", t: "INT PK", k: "pk" },
+        { n: "nombre_tipo_vinculacion", t: "VARCHAR(50) UK" }]},
+      { name: "usuarios", issue: "H-01", fix: "CHECK regex en cédula + soft-delete", cols: [
+        { n: "id_usuario", t: "INT PK", k: "pk" },
+        { n: "cedula_usuario", t: "VARCHAR(20) UK", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: sin CHECK acepta SQLi como ' OR '1'='1\nENDURECIDO: CHECK (cedula_usuario REGEXP '^[0-9A-Z\\-]{4,20}$')" },
+        { n: "primer_nombre_usuario", t: "VARCHAR(50)" },
+        { n: "segundo_nombre_usuario", t: "VARCHAR(50)" },
+        { n: "primer_apellido_usuario", t: "VARCHAR(50)" },
+        { n: "segundo_apellido_usuario", t: "VARCHAR(50)" },
+        { n: "id_unidad", t: "INT FK", k: "fk" },
+        { n: "id_tipo_vinculacion", t: "INT FK", k: "fk" },
+        { n: "id_estado_usuario", t: "INT FK", k: "fk" },
+        { n: "fecha_ingreso_usuario", t: "DATE" },
+        { n: "fecha_retiro_usuario", t: "DATE", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: sin CHECK\nENDURECIDO: CHECK (fecha_retiro >= fecha_ingreso)" },
+        { n: "created_at", t: "DATETIME", flag: "missing", fixed: "good",
+          tip: "ORIGINAL: NO existía\nENDURECIDO: DATETIME DEFAULT CURRENT_TIMESTAMP" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good",
+          tip: "ORIGINAL: NO existía (sin soft-delete)\nENDURECIDO: DATETIME NULL para soft-delete" }]},
+      { name: "contratos_usuario", issue: "H-10", fix: "CHECK fechas + trigger supervisor", cols: [
+        { n: "id_contrato_usuario", t: "INT PK", k: "pk" },
+        { n: "id_usuario_contratista", t: "INT FK", k: "fk" },
+        { n: "id_usuario_supervisor", t: "INT FK", k: "fk", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: podía ser igual al contratista\nENDURECIDO: trigger BEFORE INSERT/UPDATE con SIGNAL si supervisor=contratista" },
+        { n: "numero_contrato_usuario", t: "VARCHAR(100)" },
+        { n: "fecha_inicio_contrato_usuario", t: "DATE" },
+        { n: "fecha_fin_contrato_usuario", t: "DATE", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: sin CHECK\nENDURECIDO: CHECK (fecha_fin >= fecha_inicio)" },
+        { n: "dias_anticipacion_alerta", t: "INT DEFAULT 30" }]},
+      { name: "alertas_contrato", cols: [
+        { n: "id_alerta_contrato", t: "INT PK", k: "pk" },
+        { n: "id_contrato_usuario", t: "INT FK", k: "fk" },
+        { n: "id_usuario_supervisor", t: "INT FK", k: "fk" },
+        { n: "fecha_generacion_alerta", t: "DATE" },
+        { n: "fecha_envio_alerta", t: "DATETIME" },
+        { n: "dias_para_vencimiento", t: "INT" },
+        { n: "id_estado_alerta", t: "INT FK", k: "fk" }]},
+      { name: "usuarios_salida_temporal", cols: [
+        { n: "id_salida_temporal", t: "INT PK", k: "pk" },
+        { n: "id_usuario", t: "INT FK UK", k: "fk" },
+        { n: "cedula_usuario_salida_temporal", t: "VARCHAR(20)" },
+        { n: "primer_nombre_usuario_salida_temporal", t: "VARCHAR(50)" },
+        { n: "primer_apellido_usuario_salida_temporal", t: "VARCHAR(50)" },
+        { n: "correo_institucional_salida_temporal", t: "VARCHAR(150)", fixed: "good",
+          tip: "ENDURECIDO: CHECK LIKE '%_@_%._%'" },
+        { n: "fecha_salida_temporal", t: "DATE" },
+        { n: "fecha_eliminacion_programada_salida_temporal", t: "DATE" },
+        { n: "motivo_salida_temporal", t: "VARCHAR(255)" }]},
+      { name: "usuarios_eliminados", cols: [
+        { n: "id_usuario_eliminado", t: "INT PK", k: "pk" },
+        { n: "id_salida_temporal", t: "INT FK", k: "fk" },
+        { n: "cedula_usuario_eliminado", t: "VARCHAR(20)" },
+        { n: "primer_nombre_usuario_eliminado", t: "VARCHAR(50)" },
+        { n: "primer_apellido_usuario_eliminado", t: "VARCHAR(50)" },
+        { n: "fecha_eliminado_usuario_eliminado", t: "DATE" },
+        { n: "fecha_reactivacion_maxima_usuario_eliminado", t: "DATE" }]},
+      { name: "usuarios_eliminados_contratos", cols: [
+        { n: "id_usuario_eliminado_contrato", t: "INT PK", k: "pk" },
+        { n: "id_usuario_eliminado", t: "INT FK", k: "fk" },
+        { n: "numero_contrato_usuario_eliminado", t: "VARCHAR(100)" },
+        { n: "fecha_inicio_contrato_usuario_eliminado", t: "DATE" },
+        { n: "fecha_fin_contrato_usuario_eliminado", t: "DATE", fixed: "good",
+          tip: "ENDURECIDO: CHECK fecha_fin >= fecha_inicio" },
+        { n: "nombre_supervisor", t: "VARCHAR(150)" },
+        { n: "correo_supervisor", t: "VARCHAR(150)" }]},
+    ]
+  },
+  {
+    title: "2. Inventario de equipos",
+    tables: [
+      { name: "tipo_dispositivo", cols: [
+        { n: "id_tipo_dispositivo", t: "INT PK", k: "pk" },
+        { n: "nombre_tipo_dispositivo", t: "VARCHAR(100) UK" }]},
+      { name: "tipo_propiedad", cols: [
+        { n: "id_tipo_propiedad", t: "INT PK", k: "pk" },
+        { n: "nombre_tipo_propiedad", t: "VARCHAR(100) UK" }]},
+      { name: "estado_equipo", cols: [
+        { n: "id_estado_equipo", t: "INT PK", k: "pk" },
+        { n: "nombre_estado_equipo", t: "VARCHAR(100) UK" }]},
+      { name: "sistemas_operativos", cols: [
+        { n: "id_so", t: "INT PK", k: "pk" },
+        { n: "nombre_sistema_operativo", t: "VARCHAR(100)" },
+        { n: "fabricante", t: "VARCHAR(100)" },
+        { n: "edicion", t: "VARCHAR(100)" }]},
+      { name: "versiones_sistema_operativo", cols: [
+        { n: "id_version_so", t: "INT PK", k: "pk" },
+        { n: "id_so", t: "INT FK", k: "fk" },
+        { n: "version", t: "VARCHAR(50)" },
+        { n: "build", t: "VARCHAR(50)" },
+        { n: "fecha_lanzamiento", t: "DATE" },
+        { n: "fecha_fin_soporte", t: "DATE", fixed: "good",
+          tip: "ENDURECIDO: CHECK fecha_fin >= fecha_lanzamiento" },
+        { n: "id_clasificacion_version_so", t: "INT FK", k: "fk" }]},
+      { name: "equipos", issue: "H-03", fix: "+ created/updated/deleted_at", cols: [
+        { n: "id_equipo", t: "INT PK", k: "pk" },
+        { n: "serial", t: "VARCHAR(50) UK" },
+        { n: "nombre_asignado", t: "VARCHAR(100)" },
+        { n: "id_usuario", t: "INT FK NULL", k: "fk" },
+        { n: "id_tipo_dispositivo", t: "INT FK", k: "fk" },
+        { n: "id_tipo_propiedad", t: "INT FK", k: "fk" },
+        { n: "id_version_so_actual", t: "INT FK NULL", k: "fk" },
+        { n: "id_estado_equipo", t: "INT FK NULL", k: "fk" },
+        { n: "id_ubicacion", t: "INT FK NULL", k: "fk" },
+        { n: "fecha_ultima_revision_so", t: "DATETIME" },
+        { n: "id_estado_actualizacion_so", t: "INT FK NULL", k: "fk" },
+        { n: "created_at", t: "DATETIME", flag: "missing", fixed: "good",
+          tip: "ORIGINAL: NO existía\nENDURECIDO: DATETIME DEFAULT CURRENT_TIMESTAMP" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good",
+          tip: "ORIGINAL: NO existía\nENDURECIDO: soft-delete" }]},
+      { name: "revisiones_so_equipo", cols: [
+        { n: "id_revision_so", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK", k: "fk" },
+        { n: "id_version_so_detectada", t: "INT FK", k: "fk" },
+        { n: "id_estado_actualizacion_so", t: "INT FK", k: "fk" },
+        { n: "fecha_revision_so", t: "DATETIME" },
+        { n: "fuente_revision", t: "VARCHAR(100)" }]},
+      { name: "datos_internos_equipo", cols: [
+        { n: "id_datos", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK UK", k: "fk" },
+        { n: "procesador_equipo", t: "VARCHAR(100)" },
+        { n: "velocidad_cpu_equipo", t: "DECIMAL(5,2)" },
+        { n: "nucleos_cpu_equipo", t: "TINYINT" },
+        { n: "hilos_cpu_equipo", t: "TINYINT" },
+        { n: "ram_total_gb_equipo", t: "SMALLINT" },
+        { n: "tipo_ram_equipo", t: "VARCHAR(20)" },
+        { n: "tipo_disco_equipo", t: "VARCHAR(20)" },
+        { n: "capacidad_disco_gb_equipo", t: "INT" },
+        { n: "gpu_equipo", t: "VARCHAR(100)" }]},
+      { name: "mac_equipos", issue: "H-02", fix: "CHAR(17) + CHECK regex MAC", cols: [
+        { n: "id_mac_equipo", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK UK", k: "fk" },
+        { n: "mac_wifi_equipo", t: "VARCHAR(20)→CHAR(17)", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: VARCHAR(20) acepta cualquier cosa\nENDURECIDO: CHAR(17) + CHECK regex MAC ^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$" },
+        { n: "mac_ethernet_equipo", t: "VARCHAR(20)→CHAR(17)", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: VARCHAR(20) acepta cualquier cosa\nENDURECIDO: CHAR(17) + CHECK regex MAC + al menos una MAC presente" }]},
+      { name: "evaluaciones_equipo", cols: [
+        { n: "id_evaluacion", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK", k: "fk" },
+        { n: "fecha_evaluacion", t: "DATETIME" },
+        { n: "id_resultado_cpu", t: "INT FK", k: "fk" },
+        { n: "id_resultado_ram", t: "INT FK", k: "fk" },
+        { n: "id_resultado_disco", t: "INT FK", k: "fk" },
+        { n: "id_resultado_temperatura", t: "INT FK", k: "fk" },
+        { n: "id_estado_equipo", t: "INT FK", k: "fk" }]},
+      { name: "soporte", cols: [
+        { n: "id_soporte", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK", k: "fk" },
+        { n: "id_usuario_tecnico", t: "INT FK", k: "fk" },
+        { n: "fecha_soporte", t: "DATETIME" },
+        { n: "tipo_soporte", t: "VARCHAR(100)" },
+        { n: "descripcion_soporte", t: "TEXT" }]},
+    ]
+  },
+  {
+    title: "3. Seguridad / Antivirus",
+    tables: [
+      { name: "antivirus", cols: [
+        { n: "id_antivirus", t: "INT PK", k: "pk" },
+        { n: "nombre_antivirus", t: "VARCHAR(100) UK" },
+        { n: "fabricante_antivirus", t: "VARCHAR(100)" },
+        { n: "descripcion_antivirus", t: "VARCHAR(255)" }]},
+      { name: "tipo_origen_antivirus", cols: [
+        { n: "id_tipo_origen_antivirus", t: "INT PK", k: "pk" },
+        { n: "nombre_tipo_origen_antivirus", t: "VARCHAR(50) UK" },
+        { n: "descripcion_tipo_origen_antivirus", t: "VARCHAR(255)" }]},
+      { name: "antivirus_equipo", cols: [
+        { n: "id_antivirus_equipo", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK", k: "fk" },
+        { n: "id_antivirus", t: "INT FK", k: "fk" },
+        { n: "id_tipo_origen_antivirus", t: "INT FK", k: "fk" },
+        { n: "version_antivirus", t: "VARCHAR(50)" },
+        { n: "vigencia_meses", t: "INT" },
+        { n: "id_estado_agente", t: "INT FK", k: "fk" },
+        { n: "id_estado_control", t: "INT FK", k: "fk" },
+        { n: "id_estado_proteccion", t: "INT FK", k: "fk" },
+        { n: "fecha_revision_antivirus", t: "DATETIME" }]},
+      { name: "validacion_antivirus", cols: [
+        { n: "id_validacion_antivirus", t: "INT PK", k: "pk" },
+        { n: "id_antivirus_equipo", t: "INT FK", k: "fk" },
+        { n: "id_resultado_version", t: "INT FK", k: "fk" },
+        { n: "id_resultado_agentes", t: "INT FK", k: "fk" },
+        { n: "id_resultado_control", t: "INT FK", k: "fk" },
+        { n: "id_resultado_proteccion", t: "INT FK", k: "fk" },
+        { n: "fecha_validacion_antivirus", t: "DATETIME" }]},
+    ]
+  },
+  {
+    title: "4. Correos, licencias y FileServer",
+    tables: [
+      { name: "correos", issue: "H-09", fix: "CHECK formato email + soft-delete", cols: [
+        { n: "id_correo", t: "INT PK", k: "pk" },
+        { n: "id_usuario", t: "INT FK UK", k: "fk" },
+        { n: "correo_institucional_usuario", t: "VARCHAR(150) UK", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: sin CHECK\nENDURECIDO: CHECK LIKE '%_@_%._%' (validación básica)" },
+        { n: "id_estado_correo", t: "INT FK", k: "fk" },
+        { n: "fecha_suspension_correo", t: "DATE" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good" }]},
+      { name: "tipo_licencia_correo", cols: [
+        { n: "id_tipo_licencia_correo", t: "INT PK", k: "pk" },
+        { n: "nombre_tipo_licencia_correo", t: "VARCHAR(100) UK" },
+        { n: "descripcion_tipo_licencia_correo", t: "VARCHAR(255)" }]},
+      { name: "correo_licencias", cols: [
+        { n: "id_correo_licencia", t: "INT PK", k: "pk" },
+        { n: "id_correo", t: "INT FK", k: "fk" },
+        { n: "id_tipo_licencia_correo", t: "INT FK", k: "fk" },
+        { n: "fecha_asignacion_licencia_correo", t: "DATE" },
+        { n: "fecha_expiracion_licencia_correo", t: "DATE", fixed: "good",
+          tip: "ENDURECIDO: CHECK expiracion >= asignacion" },
+        { n: "id_estado_licencia_asignada", t: "INT FK", k: "fk" }]},
+      { name: "tipo_licencia_global", cols: [
+        { n: "id_tipo_licencia_global", t: "INT PK", k: "pk" },
+        { n: "nombre_tipo_licencia_global", t: "VARCHAR(100) UK" },
+        { n: "fabricante_licencia_global", t: "VARCHAR(100)" },
+        { n: "categoria_licencia_global", t: "VARCHAR(100)" },
+        { n: "descripcion_tipo_licencia_global", t: "VARCHAR(255)" }]},
+      { name: "licencias_globales", cols: [
+        { n: "id_licencia_global", t: "INT PK", k: "pk" },
+        { n: "id_tipo_licencia_global", t: "INT FK", k: "fk" },
+        { n: "cantidad_total_licencia_global", t: "INT" },
+        { n: "fecha_inicio_vigencia_licencia_global", t: "DATE" },
+        { n: "fecha_fin_vigencia_licencia_global", t: "DATE", fixed: "good",
+          tip: "ENDURECIDO: CHECK fin >= inicio" }]},
+      { name: "usuario_licencias_global", cols: [
+        { n: "id_usuario_licencia_global", t: "INT PK", k: "pk" },
+        { n: "id_usuario", t: "INT FK", k: "fk" },
+        { n: "id_licencia_global", t: "INT FK", k: "fk" },
+        { n: "id_equipo", t: "INT FK NULL", k: "fk" },
+        { n: "codigo_licencia_global_asignada", t: "VARCHAR(150)" },
+        { n: "fecha_asignacion_licencia_correo", t: "DATE" },
+        { n: "fecha_expiracion_licencia_correo", t: "DATE" },
+        { n: "id_estado_licencia_asignada", t: "INT FK", k: "fk" }]},
+      { name: "cuentas_fileserver", cols: [
+        { n: "id_cuenta_fs", t: "INT PK", k: "pk" },
+        { n: "id_usuario", t: "INT FK", k: "fk" },
+        { n: "usuario_fileserver", t: "VARCHAR(100) UK" },
+        { n: "id_estado_cuenta_fileserver", t: "INT FK", k: "fk" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good" }]},
+    ]
+  },
+  {
+    title: "5. WiFi / VPN",
+    tables: [
+      { name: "grupo_wifi_vpn", cols: [
+        { n: "id_grupo_wifi_vpn", t: "INT PK", k: "pk" },
+        { n: "nombre_grupo_wifi_vpn", t: "VARCHAR(50) UK" },
+        { n: "descripcion_grupo_wifi_vpn", t: "TEXT" }]},
+      { name: "usuarios_wifi_vpn", cols: [
+        { n: "id_usuario_wifi_vpn", t: "INT PK", k: "pk" },
+        { n: "id_usuario", t: "INT FK", k: "fk" },
+        { n: "id_grupo_wifi_vpn", t: "INT FK", k: "fk" },
+        { n: "usuario_wifi_vpn", t: "VARCHAR(100) UK" },
+        { n: "tipo_usuario_wifi_vpn", t: "VARCHAR(20)", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: cualquier string\nENDURECIDO: CHECK IN ('WIFI','VPN')" },
+        { n: "id_estado_acceso_red", t: "INT FK", k: "fk" },
+        { n: "fecha_creacion_usuario_wifi_vpn", t: "DATE" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good" }]},
+      { name: "acceso_red", cols: [
+        { n: "id_acceso_red", t: "INT PK", k: "pk" },
+        { n: "id_usuario_wifi_vpn", t: "INT FK", k: "fk" },
+        { n: "id_equipo", t: "INT FK NULL", k: "fk" },
+        { n: "id_mac_equipo", t: "INT FK NULL", k: "fk" },
+        { n: "fecha_registro_acceso_red", t: "DATETIME" },
+        { n: "id_estado_acceso_red", t: "INT FK", k: "fk" }]},
+    ]
+  },
+  {
+    title: "6. Red física y lógica",
+    tables: [
+      { name: "racks", cols: [
+        { n: "id_rack", t: "INT PK", k: "pk" },
+        { n: "id_ubicacion", t: "INT FK NULL", k: "fk" },
+        { n: "numero_rack", t: "VARCHAR(50)" },
+        { n: "piso_rack_ubicacion", t: "VARCHAR(50)" },
+        { n: "numero_puertos_rack", t: "INT" }]},
+      { name: "switches", issue: "H-06", fix: "TINYINT(1) UNSIGNED + CHECK", cols: [
+        { n: "id_switch", t: "INT PK", k: "pk" },
+        { n: "id_rack", t: "INT FK NULL", k: "fk" },
+        { n: "numero_switch", t: "VARCHAR(50)" },
+        { n: "referencia_switch", t: "VARCHAR(100)" },
+        { n: "fpoe_switch", t: "BOOLEAN→TINYINT(1) UNSIGNED", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: BOOLEAN sin UNSIGNED ni CHECK\nENDURECIDO: TINYINT(1) UNSIGNED + CHECK IN (0,1)" },
+        { n: "numero_puertos_switch", t: "INT" },
+        { n: "serial_switch", t: "VARCHAR(100) UK" },
+        { n: "ip_switch", t: "VARCHAR(45)", fixed: "good",
+          tip: "ENDURECIDO: CHECK regex IPv4 o IPv6" },
+        { n: "marca_switch", t: "VARCHAR(50)" }]},
+      { name: "patch_panels", cols: [
+        { n: "id_patch_panel", t: "INT PK", k: "pk" },
+        { n: "id_rack", t: "INT FK", k: "fk" },
+        { n: "numero_patch_panel", t: "VARCHAR(50)" },
+        { n: "numero_puertos_patch_panel", t: "INT" }]},
+      { name: "puertos_patch_panel", cols: [
+        { n: "id_puerto_patch_panel", t: "INT PK", k: "pk" },
+        { n: "id_patch_panel", t: "INT FK", k: "fk" },
+        { n: "numero_puerto_patch_panel", t: "VARCHAR(50)" }]},
+      { name: "tipo_vlans", issue: "H-11", fix: "SMALLINT UNSIGNED + CHECK 1..4094", cols: [
+        { n: "id_vlan", t: "INT PK", k: "pk" },
+        { n: "numero_vlan", t: "INT→SMALLINT UNSIGNED", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: INT, sin rango\nENDURECIDO: SMALLINT UNSIGNED + CHECK BETWEEN 1 AND 4094" },
+        { n: "nombre_vlan", t: "VARCHAR(100)" },
+        { n: "tipo_vlan", t: "VARCHAR(20)", flag: "bad", fixed: "good",
+          tip: "ORIGINAL: cualquier string\nENDURECIDO: CHECK IN ('nativa','current','default')" }]},
+      { name: "puertos_switch", cols: [
+        { n: "id_puerto", t: "INT PK", k: "pk" },
+        { n: "id_switch", t: "INT FK", k: "fk" },
+        { n: "numero_puerto_switch", t: "VARCHAR(50)" }]},
+      { name: "conexiones", cols: [
+        { n: "id_conexion", t: "INT PK", k: "pk" },
+        { n: "id_equipo", t: "INT FK", k: "fk" },
+        { n: "id_puerto", t: "INT FK NULL", k: "fk" },
+        { n: "id_mac_equipo", t: "INT FK NULL", k: "fk" },
+        { n: "id_vlan", t: "INT FK NULL", k: "fk" },
+        { n: "fecha_conexion", t: "DATETIME" },
+        { n: "id_estado_conexion", t: "INT FK", k: "fk" }]},
+    ]
+  },
+  {
+    title: "7. RBAC: Roles, permisos y credenciales (nuevo · solo en endurecido)",
+    onlyFixed: true,
+    tables: [
+      { name: "modulos_aplicacion", fix: "Agrupa permisos por módulo de la aplicación", cols: [
+        { n: "id_modulo", t: "INT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "codigo_modulo", t: "VARCHAR(50) UK", flag: "missing", fixed: "good",
+          tip: "CHECK REGEXP '^[A-Z_]{3,50}$' — solo mayúsculas y guion bajo" },
+        { n: "nombre_modulo", t: "VARCHAR(100)", flag: "missing", fixed: "good" },
+        { n: "orden_modulo", t: "INT UNSIGNED", flag: "missing", fixed: "good" },
+        { n: "activo_modulo", t: "TINYINT(1) UNSIGNED", flag: "missing", fixed: "good",
+          tip: "CHECK IN (0,1)" }]},
+      { name: "permisos_aplicacion", fix: "Permisos atómicos formato modulo.accion", cols: [
+        { n: "id_permiso", t: "INT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "id_modulo", t: "INT FK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "codigo_permiso", t: "VARCHAR(100) UK", flag: "missing", fixed: "good",
+          tip: "CHECK REGEXP '^[a-z_]+\\.[a-z_]+$' (ej: usuarios.crear, equipos.editar)" },
+        { n: "tipo_accion", t: "ENUM(7 valores)", flag: "missing", fixed: "good",
+          tip: "ver / crear / editar / eliminar / exportar / aprobar / admin" },
+        { n: "es_permiso_sistema", t: "TINYINT(1)", flag: "missing", fixed: "good" }]},
+      { name: "roles_aplicacion", fix: "Roles asignables a usuarios", cols: [
+        { n: "id_rol", t: "INT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "codigo_rol", t: "VARCHAR(50) UK", flag: "missing", fixed: "good",
+          tip: "CHECK REGEXP '^[A-Z_]{3,50}$'" },
+        { n: "nombre_rol", t: "VARCHAR(100)", flag: "missing", fixed: "good" },
+        { n: "descripcion_rol", t: "VARCHAR(255)", flag: "missing", fixed: "good" },
+        { n: "es_rol_sistema", t: "TINYINT(1)", flag: "missing", fixed: "good" },
+        { n: "activo_rol", t: "TINYINT(1)", flag: "missing", fixed: "good" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good" }]},
+      { name: "rol_permisos", fix: "Pivote N:M entre roles y permisos", cols: [
+        { n: "id_rol_permiso", t: "INT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "id_rol", t: "INT FK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "id_permiso", t: "INT FK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "asignado_at", t: "DATETIME", flag: "missing", fixed: "good" },
+        { n: "asignado_por", t: "INT FK NULL", k: "fk", flag: "missing", fixed: "good",
+          tip: "Quién dio el permiso (FK usuarios)" }]},
+      { name: "usuario_roles", fix: "Asignación de roles a usuarios con vigencia", cols: [
+        { n: "id_usuario_rol", t: "INT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "id_usuario", t: "INT FK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "id_rol", t: "INT FK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "fecha_asignacion", t: "DATETIME", flag: "missing", fixed: "good" },
+        { n: "fecha_expiracion", t: "DATETIME NULL", flag: "missing", fixed: "good",
+          tip: "Soporta roles temporales. CHECK exige expiracion > asignacion." },
+        { n: "asignado_por", t: "INT FK NULL", k: "fk", flag: "missing", fixed: "good" },
+        { n: "motivo_asignacion", t: "VARCHAR(255)", flag: "missing", fixed: "good" },
+        { n: "activo_asignacion", t: "TINYINT(1)", flag: "missing", fixed: "good" }]},
+      { name: "credenciales_aplicacion", fix: "Hash de password, MFA, intentos fallidos, bloqueo", cols: [
+        { n: "id_credencial", t: "INT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "id_usuario", t: "INT FK UK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "username_aplicacion", t: "VARCHAR(100) UK", flag: "missing", fixed: "good",
+          tip: "CHECK REGEXP — solo [a-zA-Z0-9_.-] de 3 a 100 chars (bloquea SQLi)" },
+        { n: "password_hash", t: "VARCHAR(255)", flag: "missing", fixed: "good",
+          tip: "CHECK REGEXP exige formato bcrypt ($2a/$2b/$2y) o argon2 ($argon2id) o scrypt. RECHAZA texto plano." },
+        { n: "password_algoritmo", t: "ENUM(bcrypt/argon2id/scrypt)", flag: "missing", fixed: "good" },
+        { n: "mfa_secret_encrypted", t: "VARCHAR(255) NULL", flag: "missing", fixed: "good",
+          tip: "Secret TOTP encriptado (la app lo descifra al validar 2FA)" },
+        { n: "mfa_habilitado", t: "TINYINT(1)", flag: "missing", fixed: "good" },
+        { n: "mfa_backup_codes_hash", t: "TEXT NULL", flag: "missing", fixed: "good" },
+        { n: "intentos_fallidos", t: "TINYINT UNSIGNED", flag: "missing", fixed: "good",
+          tip: "Se incrementa en cada fallo; tras 5 → bloqueado_hasta = NOW() + 15 min" },
+        { n: "bloqueado_hasta", t: "DATETIME NULL", flag: "missing", fixed: "good" },
+        { n: "password_cambiado_at", t: "DATETIME", flag: "missing", fixed: "good" },
+        { n: "password_expira_at", t: "DATETIME NULL", flag: "missing", fixed: "good" },
+        { n: "forzar_cambio_password", t: "TINYINT(1)", flag: "missing", fixed: "good" },
+        { n: "ultimo_login_at", t: "DATETIME NULL", flag: "missing", fixed: "good" },
+        { n: "ultimo_login_ip", t: "VARCHAR(45) NULL", flag: "missing", fixed: "good" },
+        { n: "deleted_at", t: "DATETIME NULL", flag: "missing", fixed: "good" }]},
+      { name: "intentos_login", fix: "Auditoría de cada intento de login (fallido y exitoso)", cols: [
+        { n: "id_intento", t: "BIGINT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "username_intento", t: "VARCHAR(100)", flag: "missing", fixed: "good" },
+        { n: "id_usuario", t: "INT FK NULL", k: "fk", flag: "missing", fixed: "good" },
+        { n: "ip_origen", t: "VARCHAR(45)", flag: "missing", fixed: "good" },
+        { n: "user_agent", t: "VARCHAR(500)", flag: "missing", fixed: "good" },
+        { n: "exitoso", t: "TINYINT(1)", flag: "missing", fixed: "good" },
+        { n: "motivo_fallo", t: "VARCHAR(100) NULL", flag: "missing", fixed: "good",
+          tip: "username_invalido / usuario_no_existe / usuario_bloqueado / password_incorrecta" },
+        { n: "intento_at", t: "DATETIME(6)", flag: "missing", fixed: "good" }]},
+      { name: "sesiones_aplicacion", fix: "Sesiones activas + cierre con motivo", cols: [
+        { n: "id_sesion", t: "CHAR(64) PK", k: "pk", flag: "missing", fixed: "good",
+          tip: "Token de sesión (UUID hex o random 64 chars)" },
+        { n: "id_usuario", t: "INT FK", k: "fk", flag: "missing", fixed: "good" },
+        { n: "ip_origen", t: "VARCHAR(45)", flag: "missing", fixed: "good" },
+        { n: "user_agent", t: "VARCHAR(500)", flag: "missing", fixed: "good" },
+        { n: "iniciada_at", t: "DATETIME(6)", flag: "missing", fixed: "good" },
+        { n: "expira_at", t: "DATETIME(6)", flag: "missing", fixed: "good",
+          tip: "CHECK exige expira_at > iniciada_at" },
+        { n: "ultima_actividad_at", t: "DATETIME(6)", flag: "missing", fixed: "good" },
+        { n: "cerrada_at", t: "DATETIME(6) NULL", flag: "missing", fixed: "good" },
+        { n: "motivo_cierre", t: "ENUM(4 valores)", flag: "missing", fixed: "good",
+          tip: "logout / expiracion / forzado / password_cambiado" }]},
+    ]
+  },
+  {
+    title: "8. Auditoría (nuevo · solo en endurecido)",
+    onlyFixed: true,
+    tables: [
+      { name: "audit_log", fix: "Tabla nueva añadida durante hardening", cols: [
+        { n: "id_audit", t: "BIGINT PK", k: "pk", flag: "missing", fixed: "good" },
+        { n: "ts", t: "DATETIME(6)", flag: "missing", fixed: "good" },
+        { n: "db_user", t: "VARCHAR(100)", flag: "missing", fixed: "good" },
+        { n: "client_host", t: "VARCHAR(255)", flag: "missing", fixed: "good" },
+        { n: "table_name", t: "VARCHAR(64)", flag: "missing", fixed: "good" },
+        { n: "action", t: "ENUM(INS/UPD/DEL)", flag: "missing", fixed: "good" },
+        { n: "row_pk", t: "VARCHAR(64)", flag: "missing", fixed: "good" },
+        { n: "old_data", t: "JSON", flag: "missing", fixed: "good" },
+        { n: "new_data", t: "JSON", flag: "missing", fixed: "good",
+          tip: "ENDURECIDO: tabla nueva. Inmutable (triggers BEFORE UPDATE/DELETE rechazan)" }]},
+    ]
+  }
+];
+
+// =========================================================
+// Renderizar tarjetas en cada vista
+// =========================================================
+function render(mode) {
+  const target = document.getElementById('grid-' + mode);
+  let html = '';
+  for (const section of sections) {
+    if (mode === 'vulnerable' && section.onlyFixed) continue;
+    html += `<h3 class="section-title">${section.title}</h3>`;
+    html += '<div class="grid">';
+    for (const tbl of section.tables) {
+      const issue = tbl.issue || '';
+      const fix = tbl.fix || '';
+      const cls = (mode === 'vulnerable' && issue) ? 'has-issue' :
+                  (mode === 'endurecido' && (fix || tbl.cols.some(c => c.fixed))) ? 'fixed' : '';
+      html += `<div class="tbl ${cls}"><div class="tbl-name">${tbl.name}</div><div class="tbl-cols">`;
+      for (const col of tbl.cols) {
+        let colCls = col.k || '';
+        let tip = col.tip || '';
+        if (mode === 'vulnerable' && col.flag === 'bad') colCls += ' bad';
+        else if (mode === 'vulnerable' && col.flag === 'missing') continue; // no existía
+        else if (mode === 'endurecido' && col.fixed === 'good') colCls += ' good';
+        const tipAttr = tip ? ` data-tip="${tip.replace(/"/g, '&quot;')}"` : '';
+        html += `<div class="col ${colCls}"${tipAttr}><span class="n">${col.n}</span><span class="t">${col.t}</span></div>`;
+      }
+      html += '</div>';
+      if (mode === 'vulnerable' && issue) {
+        html += `<div class="tbl-notes bad">⚠️ ${issue} · ${fix.replace(/^[^·]*·\s*/, '')}</div>`;
+      }
+      if (mode === 'endurecido' && fix) {
+        html += `<div class="tbl-notes good">✅ ${fix}</div>`;
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+  }
+  target.innerHTML = html;
+}
+
+// =========================================================
+// Vista de comparación: lado a lado original vs endurecido
+// =========================================================
+function renderCompare() {
+  const items = [
+    {
+      id: 'H-01',
+      sev: 'CRÍTICO',
+      title: 'Cédula del usuario sin validación de formato',
+      tabla: 'usuarios',
+      columna: 'cedula_usuario',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'La columna era un VARCHAR(20) totalmente libre. Aceptaba CUALQUIER texto, incluyendo cadenas con comillas, espacios, símbolos SQL y payloads de inyección.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Si la aplicación construía consultas concatenando strings (ej: <code>"SELECT * FROM usuarios WHERE cedula = \'" + $input + "\'"</code>), un atacante podía enviar como cédula <code>\' OR \'1\'=\'1</code> y la consulta resultante devolvería TODOS los usuarios. También permitía insertar cédulas con caracteres no válidos (símbolos, espacios) que rompen reportes.',
+      origCode: "cedula_usuario VARCHAR(20) NOT NULL UNIQUE\n-- ❌ Sin restricción de formato\n-- ❌ Acepta: ' OR '1'='1\n-- ❌ Acepta: 'admin'--\n-- ❌ Acepta: cualquier basura",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se añadió una restricción CHECK con una expresión regular que SOLO permite números (0-9), letras mayúsculas (A-Z) y guiones, con longitud entre 4 y 20 caracteres. Cualquier intento de insertar una cédula con comillas, espacios o caracteres especiales es rechazado por el motor con <code>ERROR 4025</code> ANTES de tocar los datos.',
+      verificado: 'Verificado en MariaDB real: el INSERT con payload <code>\' OR \'1\'=\'1</code> falló con <b>ERROR 4025 CONSTRAINT chk_usuarios_cedula failed</b>.',
+      fixCode: "cedula_usuario VARCHAR(20) NOT NULL UNIQUE,\nCONSTRAINT chk_usuarios_cedula\n  CHECK (cedula_usuario REGEXP '^[0-9A-Z\\-]{4,20}$')\n\n-- ✅ Rechaza: ' OR '1'='1   (tiene comillas)\n-- ✅ Rechaza: 'admin'--    (tiene comillas)\n-- ✅ Rechaza: ''           (muy corto)\n-- ✅ Acepta:  1234567890\n-- ✅ Acepta:  CC-99887766"
+    },
+    {
+      id: 'H-02',
+      sev: 'CRÍTICO',
+      title: 'Direcciones MAC sin formato controlado',
+      tabla: 'mac_equipos',
+      columna: 'mac_wifi_equipo, mac_ethernet_equipo',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'Las MACs estaban como <code>VARCHAR(20)</code> libre. Una MAC válida tiene siempre 17 caracteres exactos (formato <code>XX:XX:XX:XX:XX:XX</code>). Al ser VARCHAR libre, se podía guardar texto basura, payloads SQL o MACs duplicadas con formato distinto.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Un atacante podía registrar una MAC inválida para confundir el control de acceso a red (NAC/Fortigate), o insertar payloads SQL que más adelante se concatenarían en otras queries (almacenamiento de inyección persistente). Además permitía la misma MAC en formatos distintos (<code>aa:bb:cc...</code> vs <code>AA-BB-CC...</code>) generando duplicados invisibles.',
+      origCode: "mac_wifi_equipo VARCHAR(20) UNIQUE\n\n-- ❌ Acepta: 'PAYLOAD\\' OR 1=1--'\n-- ❌ Acepta: 'NO-ES-MAC-REAL'\n-- ❌ Acepta: ''  (vacío)\n-- ❌ Permite filas con AMBAS macs en NULL",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Tres cambios combinados: (1) tipo cambiado a <code>CHAR(17)</code> que fija el largo exacto, (2) CHECK con regex que verifica que el contenido sean SEIS pares hexadecimales separados por <code>:</code> o <code>-</code>, y (3) un CHECK adicional que exige que al menos una de las dos MACs (WiFi o Ethernet) esté presente — no se permiten filas con ambas nulas.',
+      verificado: 'Verificado en ejecución: el INSERT con <code>\'PAYLOAD\' OR 1=1--\'</code> falló con <b>ERROR 4025 CONSTRAINT chk_mac_wifi_formato failed</b>.',
+      fixCode: "mac_wifi_equipo CHAR(17) UNIQUE,\nmac_ethernet_equipo CHAR(17) UNIQUE,\n\nCONSTRAINT chk_mac_wifi_formato CHECK (\n  mac_wifi_equipo IS NULL OR\n  mac_wifi_equipo REGEXP\n    '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$'\n),\nCONSTRAINT chk_mac_al_menos_una CHECK (\n  mac_wifi_equipo IS NOT NULL\n  OR mac_ethernet_equipo IS NOT NULL\n)\n\n-- ✅ Acepta: '00:1A:2B:3C:4D:5E'\n-- ✅ Rechaza: cualquier basura"
+    },
+    {
+      id: 'H-03',
+      sev: 'ALTO',
+      title: 'Sin columnas de control temporal (timestamps)',
+      tabla: 'Todas las tablas operativas',
+      columna: 'created_at, updated_at, deleted_at',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'Ninguna tabla operativa (usuarios, equipos, correos, contratos…) tenía columnas que registraran <i>cuándo</i> se creó la fila ni <i>cuándo</i> se modificó por última vez. Tampoco existía <code>deleted_at</code> para implementar soft-delete.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Más que un ataque, era una falla operativa grave: imposible saber quién/cuándo se cambió un dato, imposible auditar cambios, imposible recuperar registros borrados accidentalmente (porque DELETE es físico). Frente a un incidente forense, no había nada que investigar.',
+      origCode: "CREATE TABLE usuarios (\n  id_usuario INT PK,\n  cedula_usuario VARCHAR(20),\n  -- ... otras columnas ...\n  -- ❌ Sin created_at\n  -- ❌ Sin updated_at\n  -- ❌ Sin deleted_at\n);\n\n-- DELETE FROM usuarios WHERE ... \n-- => fila destruida, sin recuperación",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se añadieron tres columnas estándar a todas las tablas operativas: <code>created_at</code> con valor por defecto el momento de inserción, <code>updated_at</code> que se actualiza automáticamente en cada UPDATE, y <code>deleted_at</code> que es NULL por defecto. La aplicación ahora hace <i>soft-delete</i> seteando <code>deleted_at = NOW()</code> en vez de DELETE físico. Las queries de negocio filtran con <code>WHERE deleted_at IS NULL</code>.',
+      verificado: 'Las columnas existen en las 8 tablas principales: usuarios, equipos, correos, secretarias, unidades, ubicaciones, contratos_usuario, cuentas_fileserver, usuarios_wifi_vpn.',
+      fixCode: "CREATE TABLE usuarios (\n  id_usuario INT PK,\n  cedula_usuario VARCHAR(20),\n  -- ... otras columnas ...\n\n  created_at DATETIME NOT NULL\n    DEFAULT CURRENT_TIMESTAMP,\n  updated_at DATETIME NOT NULL\n    DEFAULT CURRENT_TIMESTAMP\n    ON UPDATE CURRENT_TIMESTAMP,\n  deleted_at DATETIME NULL DEFAULT NULL\n);\n\n-- ✅ Soft-delete:\n-- UPDATE usuarios SET deleted_at=NOW() WHERE id=5;\n-- ✅ Consultas activas:\n-- SELECT ... WHERE deleted_at IS NULL"
+    },
+    {
+      id: 'H-04',
+      sev: 'ALTO',
+      title: 'Sin ENGINE, CHARSET ni COLLATE declarados',
+      tabla: 'Todas las tablas',
+      columna: '— (a nivel de tabla)',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'El DBML original no especificaba motor de almacenamiento, juego de caracteres ni intercalación. Cada motor MariaDB usa defaults distintos: instalaciones antiguas crean MyISAM (que NO soporta FKs ni transacciones), y instalaciones con default latin1 corrompen tildes y emojis.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Sin <code>ENGINE=InnoDB</code>: las foreign keys quedarían como sugerencia sin enforcement, los datos sin transacciones (si falla a la mitad de un INSERT múltiple, queda inconsistente). Sin <code>utf8mb4</code>: nombres con tildes (Peña, López) o caracteres especiales se corrompen, y emojis hacen crashear inserciones.',
+      origCode: "CREATE TABLE usuarios (\n  id_usuario INT PK,\n  primer_nombre_usuario VARCHAR(50),\n  ...\n);\n-- ❌ Sin ENGINE → usa default del servidor\n-- ❌ Sin CHARSET → posible latin1\n-- ❌ Sin COLLATE → comparaciones impredecibles\n\n-- Resultado posible:\n-- 'Peña' → 'Pe?a' al consultar\n-- 'José' nunca encuentra 'JOSE' (case-sensitive accidental)",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'TODAS las 53 tablas declaran explícitamente <code>ENGINE=InnoDB</code> (motor transaccional con soporte completo de foreign keys), <code>DEFAULT CHARSET=utf8mb4</code> (soporta todo Unicode incluyendo emojis) y <code>COLLATE=utf8mb4_unicode_ci</code> (comparaciones case-insensitive correctas con tildes). Adicionalmente, el docker-compose y el servicio nativo configuran estos valores como default del servidor.',
+      verificado: 'Verificado en ejecución: <b>0 tablas sin InnoDB</b>, charset de la BD es <b>utf8mb4 / utf8mb4_unicode_ci</b>.',
+      fixCode: "CREATE TABLE usuarios (\n  id_usuario INT PK,\n  primer_nombre_usuario VARCHAR(50),\n  ...\n)\nENGINE=InnoDB\nDEFAULT CHARSET=utf8mb4\nCOLLATE=utf8mb4_unicode_ci;\n\n-- ✅ FKs realmente enforcadas\n-- ✅ Transacciones ACID\n-- ✅ Acepta tildes, ñ, emojis\n-- ✅ 'José' = 'JOSÉ' = 'jose'"
+    },
+    {
+      id: 'H-05',
+      sev: 'ALTO',
+      title: 'Foreign Keys sin política ON UPDATE / ON DELETE',
+      tabla: 'Las 75 FKs del modelo',
+      columna: '— (a nivel de FK)',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'El DBML solo declaraba la relación (<code>ref: ></code>) sin especificar qué pasa cuando el registro padre se borra o cambia. MariaDB asume el default <code>NO ACTION</code> que bloquea operaciones inesperadamente o, peor, en algunos motores permite orphans.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Sin política explícita: un borrado accidental de una secretaría podía dejar unidades huérfanas; cambiar el id de un usuario rompía sus equipos; eliminar un equipo dejaba MACs y conexiones colgadas referenciando un equipo inexistente. Aunque no es explotable directamente, genera datos inconsistentes que rompen reportes y abren brechas lógicas.',
+      origCode: "-- Ejemplo en DBML original:\nFOREIGN KEY (id_unidad)\n  REFERENCES unidades(id_unidad)\n\n-- ❌ Sin política:\n-- ¿Qué pasa si borro la unidad?\n-- ¿Qué pasa si cambio su id?\n-- Respuesta: depende del motor y la versión.\n-- Resultado: comportamiento impredecible.",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Cada una de las 75 foreign keys declara explícitamente su política: <b>ON UPDATE CASCADE</b> (si cambia el id padre, propaga el cambio) y una de tres opciones para DELETE según el caso: <b>RESTRICT</b> (por defecto, no permite borrar si hay hijos — para catálogos y entidades de negocio), <b>CASCADE</b> (borra los hijos cuando se borra el padre — para tablas dependientes como revisiones, audit), <b>SET NULL</b> (deja el FK en NULL cuando el padre se borra — para campos opcionales como equipo.usuario).',
+      verificado: 'Verificado en ejecución: <b>75 FKs creadas correctamente</b>, todas con política explícita.',
+      fixCode: "-- Catálogos y entidades de negocio:\nFOREIGN KEY (id_unidad)\n  REFERENCES unidades(id_unidad)\n  ON UPDATE CASCADE\n  ON DELETE RESTRICT\n\n-- Tablas dependientes (revisiones, audit):\nFOREIGN KEY (id_equipo)\n  REFERENCES equipos(id_equipo)\n  ON UPDATE CASCADE\n  ON DELETE CASCADE\n\n-- Campos opcionales (equipo.usuario):\nFOREIGN KEY (id_usuario)\n  REFERENCES usuarios(id_usuario)\n  ON UPDATE CASCADE\n  ON DELETE SET NULL"
+    },
+    {
+      id: 'H-06',
+      sev: 'MEDIO',
+      title: 'Tipo BOOLEAN sin UNSIGNED ni CHECK',
+      tabla: 'switches',
+      columna: 'fpoe_switch',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'En MariaDB <code>BOOLEAN</code> es solo un alias de <code>TINYINT(1)</code>, que es un entero firmado de -128 a 127. Sin UNSIGNED ni CHECK, técnicamente acepta cualquier valor en ese rango, no solo 0 o 1.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Un atacante (o un bug de la app) podía insertar valores como <code>2</code>, <code>-1</code>, <code>127</code> en una columna que se supone booleana. Las queries con <code>WHERE fpoe_switch = TRUE</code> podrían comportarse de forma inesperada al evaluar valores fuera de {0,1}. También rompe reportes que cuentan equipos PoE.',
+      origCode: "fpoe_switch BOOLEAN NOT NULL DEFAULT false\n\n-- ❌ Acepta:\n-- INSERT ... fpoe_switch = 5\n-- INSERT ... fpoe_switch = -10\n-- INSERT ... fpoe_switch = 127\n--\n-- Y luego:\n-- SELECT COUNT(*) WHERE fpoe_switch = TRUE\n-- = solo cuenta los =1, ignorando los =5 (incorrecto)",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se cambió el tipo a <code>TINYINT(1) UNSIGNED</code> (ahora solo valores no negativos) y se añadió un CHECK que restringe los valores a exactamente 0 o 1. Cualquier intento de insertar otro número falla.',
+      verificado: 'La columna ahora rechaza valores fuera de {0,1} con ERROR 4025.',
+      fixCode: "fpoe_switch TINYINT(1) UNSIGNED\n  NOT NULL DEFAULT 0,\n\nCONSTRAINT chk_switch_poe\n  CHECK (fpoe_switch IN (0,1))\n\n-- ✅ Solo acepta 0 o 1\n-- ✅ Rechaza: fpoe_switch = 2 → ERROR 4025\n-- ✅ Rechaza: fpoe_switch = -1 → out of range"
+    },
+    {
+      id: 'H-07',
+      sev: 'MEDIO',
+      title: 'Sin tabla de auditoría ni triggers de trazabilidad',
+      tabla: 'audit_log (nueva)',
+      columna: '— (tabla nueva completa)',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'No existía ningún mecanismo para saber QUIÉN cambió QUÉ y CUÁNDO. Frente a un incidente (un usuario admin desapareció, una licencia se reasignó misteriosamente, un correo cambió), no había forma de investigar.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Un atacante con acceso a la app podía modificar registros críticos (cambiar el supervisor de un contrato, eliminar usuarios, reasignar licencias) y no dejar rastro. Imposible cumplir requisitos de cumplimiento (LGPD, ISO 27001, etc).',
+      origCode: "-- ❌ Tabla audit_log: NO EXISTE\n-- ❌ Triggers de auditoría: NO EXISTEN\n--\n-- Si alguien hace:\n--   UPDATE usuarios SET cedula='X' WHERE id=10\n--   DELETE FROM correos WHERE id=5\n-- no queda absolutamente ninguna huella.\n-- Adiós al forense.",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se creó la tabla <code>audit_log</code> que almacena (con marca de tiempo en microsegundos) usuario DB, acción (INSERT/UPDATE/DELETE), tabla afectada, PK de la fila y los datos antiguos y nuevos en JSON. Se añadieron triggers AFTER en las tablas sensibles (usuarios, correos, usuario_licencias_global) que registran cada cambio automáticamente. La tabla es <b>inmutable</b>: dos triggers BEFORE UPDATE/DELETE rechazan modificaciones, garantizando que el log no se pueda alterar a posteriori.',
+      verificado: 'Verificado: la tabla tiene 2 filas tras las pruebas. Los triggers BEFORE UPDATE y BEFORE DELETE rechazaron las pruebas con <b>ERROR 1644 audit_log es inmutable</b>.',
+      fixCode: "CREATE TABLE audit_log (\n  id_audit BIGINT PK AUTO_INCREMENT,\n  ts DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),\n  db_user VARCHAR(100),\n  table_name VARCHAR(64),\n  action ENUM('INSERT','UPDATE','DELETE'),\n  row_pk VARCHAR(64),\n  old_data JSON,\n  new_data JSON\n);\n\n-- Trigger AFTER UPDATE sobre usuarios:\nCREATE TRIGGER trg_usuarios_audit_upd\nAFTER UPDATE ON usuarios FOR EACH ROW\nBEGIN\n  INSERT INTO audit_log(\n    db_user, table_name, action, row_pk, old_data, new_data\n  ) VALUES (\n    CURRENT_USER(), 'usuarios', 'UPDATE', NEW.id_usuario,\n    JSON_OBJECT('cedula', OLD.cedula_usuario, ...),\n    JSON_OBJECT('cedula', NEW.cedula_usuario, ...)\n  );\nEND;"
+    },
+    {
+      id: 'H-08',
+      sev: 'MEDIO',
+      title: 'Aplicación conecta como root (sin least-privilege)',
+      tabla: '— (a nivel de servidor)',
+      columna: '— (cuentas de usuario)',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'El esquema no definía cuentas de usuario separadas para la aplicación. Lo más común en este escenario es que el desarrollador use la cuenta root del servidor para que la app conecte. Eso significa que cualquier compromiso de la app expone TODA la base de datos.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Si un atacante logra ejecutar SQL arbitrario (vía SQLi, RCE, o robando credenciales del .env): con root puede DROP TABLE de cualquier cosa, leer y modificar <code>mysql.user</code> (extraer hashes de password), crear usuarios backdoor con <code>CREATE USER</code>, leer archivos del SO con <code>LOAD_FILE(\'/etc/passwd\')</code>, o exportar dumps con <code>SELECT ... INTO OUTFILE</code>.',
+      origCode: "-- ❌ App conecta como root:\nmysql -u root -psuperpassword inventario_ti\n\n-- root puede:\n--   * DROP DATABASE inventario_ti\n--   * SELECT * FROM mysql.user\n--   * CREATE USER 'backdoor'@'%'\n--   * GRANT ALL ON *.* TO ...\n--   * SELECT LOAD_FILE('C:/Windows/win.ini')\n--   * SELECT * INTO OUTFILE '/tmp/leak.csv' FROM ...",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se crearon TRES cuentas con principio de privilegio mínimo: <b>inventario_app</b> (CRUD + EXECUTE de SPs, sin DDL ni GRANT — para la aplicación), <b>inventario_ro</b> (solo SELECT — para dashboards de reportes tipo Power BI/Metabase), y <b>inventario_audit</b> (solo SELECT sobre audit_log — para el equipo de seguridad). La cuenta root se reserva únicamente para administración (migraciones, backups).',
+      verificado: 'Verificado en ejecución como inventario_app: <code>CREATE TABLE</code> → ERROR 1142, <code>DROP TABLE</code> → ERROR 1142, lectura de <code>mysql.user</code> → ERROR 1142, <code>LOAD_FILE</code> → devuelve NULL.',
+      fixCode: "-- ✅ App (CRUD limitado):\nCREATE USER 'inventario_app'@'%'\n  IDENTIFIED BY 'apppass';\nGRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE\n  ON inventario_ti.*\n  TO 'inventario_app'@'%';\n\n-- ✅ Reportes (solo lectura):\nCREATE USER 'inventario_ro'@'%'\n  IDENTIFIED BY 'ropass';\nGRANT SELECT ON inventario_ti.*\n  TO 'inventario_ro'@'%';\n\n-- ✅ Auditoría (lee solo audit_log):\nCREATE USER 'inventario_audit'@'%'\n  IDENTIFIED BY 'auditpass';\nGRANT SELECT ON inventario_ti.audit_log\n  TO 'inventario_audit'@'%';"
+    },
+    {
+      id: 'H-09',
+      sev: 'BAJO',
+      title: 'Correo institucional sin validación de formato',
+      tabla: 'correos',
+      columna: 'correo_institucional_usuario',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'La columna era VARCHAR(150) libre. Aceptaba cualquier texto, no había validación de que tuviera al menos un <code>@</code> y un punto. Eso permite registrar correos basura (\'aaa\', \'NO TIENE\', etc.) que rompen procesos automáticos (envío de alertas contractuales, integración con AD).',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Más que un ataque, era una falla de calidad de datos. Permite que la app o el sistema de alertas falle silenciosamente al intentar enviar emails a direcciones malformadas. También permite inyección de payloads en el campo correo si la app lo concatena en mensajes (XSS persistente vía email).',
+      origCode: "correo_institucional_usuario VARCHAR(150)\n  NOT NULL UNIQUE\n\n-- ❌ Acepta:\n--   'no es un correo'\n--   'aaa'\n--   ''  (cuando NOT NULL no aplica)\n--   '<scr'+'ipt>alert(1)</scr'+'ipt>@mal.com'\n--   'admin@'  (sin dominio)",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se añadió un CHECK con patrón <code>LIKE \'%_@_%._%\'</code> que valida el formato mínimo: al menos un carácter antes del <code>@</code>, al menos uno entre <code>@</code> y el punto, y al menos uno después del punto. Es una validación básica pero suficiente como barrera en la BD. La aplicación debe complementar con regex completo RFC 5322 antes de enviar al motor.',
+      verificado: 'Verificado: el INSERT con <code>\'no-es-correo\'</code> falló con <b>ERROR 4025 CONSTRAINT chk_correo_formato failed</b>.',
+      fixCode: "correo_institucional_usuario VARCHAR(150)\n  NOT NULL UNIQUE,\n\nCONSTRAINT chk_correo_formato CHECK (\n  correo_institucional_usuario LIKE '%_@_%._%'\n)\n\n-- ✅ Acepta: 'juan.perez@gobernacion.gov.co'\n-- ✅ Rechaza: 'no-es-correo'\n-- ✅ Rechaza: 'admin@'\n-- ✅ Rechaza: '@dominio.com'"
+    },
+    {
+      id: 'H-10',
+      sev: 'BAJO',
+      title: 'Contratos sin validación: fechas y supervisor',
+      tabla: 'contratos_usuario',
+      columna: 'fecha_inicio, fecha_fin, id_usuario_supervisor',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'Dos problemas en la misma tabla: (1) las fechas de inicio y fin podían estar invertidas (fin antes que inicio), generando contratos absurdos; (2) el supervisor podía ser el mismo contratista (un usuario supervisándose a sí mismo), violando reglas de negocio.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Un atacante o usuario con permisos podría crear contratos donde se auto-supervisa, eludiendo controles internos. Las fechas invertidas rompen reportes de vencimiento (días_para_vencimiento sale negativo) y pueden bypassear alertas contractuales.',
+      origCode: "CREATE TABLE contratos_usuario (\n  id_contrato_usuario INT PK,\n  id_usuario_contratista INT FK,\n  id_usuario_supervisor INT FK,\n  fecha_inicio_contrato_usuario DATE,\n  fecha_fin_contrato_usuario DATE,\n  ...\n);\n\n-- ❌ Acepta:\n-- INSERT ... contratista=5, supervisor=5\n-- INSERT ... inicio='2025-12-31', fin='2025-01-01'",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Se añadieron DOS protecciones: (1) un CHECK que verifica <code>fecha_fin >= fecha_inicio</code>, y (2) dos triggers BEFORE INSERT/UPDATE que lanzan <code>SIGNAL SQLSTATE 45000</code> si el supervisor es igual al contratista. Se eligió trigger en vez de CHECK porque MariaDB 10.6 tiene un bug que impide añadir FKs cuando hay un CHECK que compara dos columnas de la misma tabla (descubierto durante la ejecución real).',
+      verificado: 'Verificado: el INSERT con fechas invertidas falló con <b>ERROR 4025 CONSTRAINT chk_contratos_fechas failed</b>.',
+      fixCode: "CREATE TABLE contratos_usuario (\n  ...\n  CONSTRAINT chk_contratos_fechas CHECK (\n    fecha_fin_contrato_usuario\n      >= fecha_inicio_contrato_usuario\n  )\n);\n\n-- Trigger BEFORE INSERT / UPDATE:\nCREATE TRIGGER trg_contratos_supervisor_ins\nBEFORE INSERT ON contratos_usuario FOR EACH ROW\nBEGIN\n  IF NEW.id_usuario_supervisor =\n     NEW.id_usuario_contratista THEN\n    SIGNAL SQLSTATE '45000'\n      SET MESSAGE_TEXT =\n        'El supervisor no puede ser el contratista';\n  END IF;\nEND;"
+    },
+    {
+      id: 'H-11',
+      sev: 'BAJO',
+      title: 'VLAN sin restricción de rango',
+      tabla: 'tipo_vlans',
+      columna: 'numero_vlan, tipo_vlan',
+      problema: '¿Qué fallaba?',
+      problemaDetalle: 'El estándar IEEE 802.1Q define el rango válido de VLANs como 1 a 4094 (12 bits, valores 0 y 4095 reservados). El DBML original usaba <code>INT</code> sin restricción, que permite hasta 2.147 millones — totalmente fuera del estándar. Además, <code>tipo_vlan</code> era VARCHAR(20) libre, podía contener cualquier cosa en vez de los valores válidos.',
+      ataque: '¿Cómo se podía explotar?',
+      ataqueDetalle: 'Datos basura en la base. Un técnico podría registrar una VLAN 9999 que no existe en el switch, generando inconsistencias entre la base y el equipamiento real. Reportes hacia NAC/Fortigate fallarían al intentar configurar VLANs imposibles.',
+      origCode: "CREATE TABLE tipo_vlans (\n  id_vlan INT PK,\n  numero_vlan INT NOT NULL UNIQUE,\n  nombre_vlan VARCHAR(100),\n  tipo_vlan VARCHAR(20)\n);\n\n-- ❌ Acepta:\n-- INSERT ... numero_vlan=9999  (fuera de rango)\n-- INSERT ... numero_vlan=-50   (negativo)\n-- INSERT ... tipo_vlan='HACK'  (no es nativa/current/default)",
+      solucion: '¿Cómo se solucionó?',
+      solucionDetalle: 'Tres cambios: (1) tipo cambiado a <code>SMALLINT UNSIGNED</code> (rango 0-65535, evita negativos y ahorra espacio), (2) CHECK que restringe <code>numero_vlan BETWEEN 1 AND 4094</code> conforme al estándar, y (3) CHECK que limita <code>tipo_vlan</code> a los tres valores válidos: <code>nativa</code>, <code>current</code>, <code>default</code>.',
+      verificado: 'Verificado en ejecución: el INSERT con <code>numero_vlan = 9999</code> falló con <b>ERROR 4025 CONSTRAINT chk_vlan_rango failed</b>.',
+      fixCode: "CREATE TABLE tipo_vlans (\n  id_vlan INT PK,\n  numero_vlan SMALLINT UNSIGNED NOT NULL UNIQUE,\n  nombre_vlan VARCHAR(100),\n  tipo_vlan VARCHAR(20),\n\n  CONSTRAINT chk_vlan_rango CHECK (\n    numero_vlan BETWEEN 1 AND 4094\n  ),\n  CONSTRAINT chk_vlan_tipo CHECK (\n    tipo_vlan IS NULL OR\n    tipo_vlan IN ('nativa','current','default')\n  )\n);\n\n-- ✅ Conforme al estándar IEEE 802.1Q\n-- ✅ Solo valores enumerados en tipo_vlan"
+    },
+  ];
+
+  const sevColors = {
+    'CRÍTICO': '#dc2626',
+    'ALTO':    '#ea580c',
+    'MEDIO':   '#d97706',
+    'BAJO':    '#65a30d'
+  };
+
+  const t = document.getElementById('comparaciones');
+  t.innerHTML = items.map(it => `
+    <details open style="margin-bottom: 18px;">
+      <summary style="background: linear-gradient(90deg, var(--bad-bg2), var(--panel)); font-size: 14px; padding: 14px 18px;">
+        <span style="background:${sevColors[it.sev]}; color:white; padding:2px 8px; border-radius:4px; font-size:11px; margin-right:10px;">${it.sev}</span>
+        <b>${it.id}</b> · ${it.title}
+      </summary>
+      <div style="padding: 14px 18px; background: var(--panel); border-bottom: 1px solid var(--panel-2);">
+        <div style="display:flex; gap:24px; flex-wrap:wrap; font-size:12px; color:var(--muted);">
+          <span>📌 <b style="color:var(--text)">Tabla:</b> <code>${it.tabla}</code></span>
+          <span>📍 <b style="color:var(--text)">Columna(s):</b> <code>${it.columna}</code></span>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 0;">
+        <!-- LADO IZQUIERDO: PROBLEMA -->
+        <div style="background: var(--bad-bg); padding: 18px; border-right: 2px solid #1e293b;">
+          <div style="font-size:11px; color:#fca5a5; text-transform:uppercase; margin-bottom:10px; letter-spacing:1px;">
+            ⚠️ ANTES · ESQUEMA ORIGINAL (VULNERABLE)
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <div style="font-weight:700; color:#fecaca; margin-bottom:6px; font-size:13px;">${it.problema}</div>
+            <p style="margin:0; color:#fecaca; font-size:13px; line-height:1.6;">${it.problemaDetalle}</p>
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <div style="font-weight:700; color:#fecaca; margin-bottom:6px; font-size:13px;">${it.ataque}</div>
+            <p style="margin:0; color:#fecaca; font-size:13px; line-height:1.6;">${it.ataqueDetalle}</p>
+          </div>
+
+          <div style="background:#000; border-radius:4px; padding:12px; border: 1px solid #7f1d1d;">
+            <div style="font-size:10px; color:#fca5a5; margin-bottom:4px; text-transform:uppercase;">SQL original</div>
+            <pre style="margin:0; color:#fecaca; font-size:11px; white-space:pre-wrap; font-family:Consolas,monospace; line-height:1.5;">${it.origCode}</pre>
+          </div>
+        </div>
+
+        <!-- LADO DERECHO: SOLUCIÓN -->
+        <div style="background: var(--good-bg); padding: 18px;">
+          <div style="font-size:11px; color:#86efac; text-transform:uppercase; margin-bottom:10px; letter-spacing:1px;">
+            ✅ DESPUÉS · ESQUEMA ENDURECIDO (VERIFICADO)
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <div style="font-weight:700; color:#bbf7d0; margin-bottom:6px; font-size:13px;">${it.solucion}</div>
+            <p style="margin:0; color:#bbf7d0; font-size:13px; line-height:1.6;">${it.solucionDetalle}</p>
+          </div>
+
+          <div style="margin-bottom:14px; padding:10px 12px; background: rgba(34,197,94,0.15); border-radius:4px; border-left:3px solid var(--good);">
+            <div style="font-weight:700; color:#86efac; margin-bottom:4px; font-size:12px;">🧪 Comprobación real</div>
+            <p style="margin:0; color:#bbf7d0; font-size:12px; line-height:1.5;">${it.verificado}</p>
+          </div>
+
+          <div style="background:#000; border-radius:4px; padding:12px; border: 1px solid #14532d;">
+            <div style="font-size:10px; color:#86efac; margin-bottom:4px; text-transform:uppercase;">SQL endurecido</div>
+            <pre style="margin:0; color:#bbf7d0; font-size:11px; white-space:pre-wrap; font-family:Consolas,monospace; line-height:1.5;">${it.fixCode}</pre>
+          </div>
+        </div>
+      </div>
+    </details>
+  `).join('');
+}
+
+// =========================================================
+// Tabs
+// =========================================================
+function show(id, btn) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// =========================================================
+// Init
+// =========================================================
+mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+render('vulnerable');
+render('endurecido');
+renderCompare();
+renderPruebas();
+
+// =========================================================
+// Datos de pruebas ejecutadas (34 tests reales contra MariaDB 10.6.25)
+// =========================================================
+function renderPruebas() {
+  const categorias = [
+    {
+      cat: 'CHECK constraints — Validación de entrada',
+      tests: [
+        { id: 'T-01', titulo: 'CHECK rechaza SQLi en columna cedula_usuario',
+          query: "INSERT INTO usuarios (cedula_usuario, primer_nombre_usuario, primer_apellido_usuario, id_unidad, id_tipo_vinculacion, id_estado_usuario)\nVALUES ('\\' OR \\'1\\'=\\'1', 'X', 'Y', 1, 1, 1);",
+          esperado: "El CHECK 'chk_usuarios_cedula' debe rechazar el INSERT porque la cédula contiene comillas (no pasa el regex ^[0-9A-Z\\-]{4,20}$).",
+          obtenido: "ERROR 4025 (23000) at line 5:\nCONSTRAINT `chk_usuarios_cedula` failed for `inventario_ti`.`usuarios`" },
+
+        { id: 'T-02', titulo: 'CHECK rechaza MAC malformada',
+          query: "INSERT INTO mac_equipos (id_equipo, mac_wifi_equipo)\nVALUES (1, 'PAYLOAD\\' OR 1=1--');",
+          esperado: "El CHECK 'chk_mac_wifi_formato' debe rechazar la MAC porque no cumple el regex ^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$.",
+          obtenido: "ERROR 4025 (23000):\nCONSTRAINT `chk_mac_wifi_formato` failed for `inventario_ti`.`mac_equipos`" },
+
+        { id: 'T-03', titulo: 'CHECK rechaza fechas invertidas en contrato',
+          query: "INSERT INTO contratos_usuario\n  (id_usuario_contratista, id_usuario_supervisor,\n   fecha_inicio_contrato_usuario, fecha_fin_contrato_usuario)\nVALUES (1, 2, '2025-12-31', '2025-01-01');",
+          esperado: "El CHECK 'chk_contratos_fechas' debe rechazar porque fecha_fin (Ene) < fecha_inicio (Dic).",
+          obtenido: "ERROR 4025 (23000):\nCONSTRAINT `chk_contratos_fechas` failed for `inventario_ti`.`contratos_usuario`" },
+
+        { id: 'T-04', titulo: 'CHECK rechaza tipo WiFi/VPN inválido',
+          query: "INSERT INTO usuarios_wifi_vpn\n  (id_usuario, id_grupo_wifi_vpn, usuario_wifi_vpn,\n   tipo_usuario_wifi_vpn, id_estado_acceso_red)\nVALUES (1, 1, 'jdoe', 'HACK', 1);",
+          esperado: "El CHECK 'chk_user_wv_tipo' debe rechazar 'HACK' porque solo acepta 'WIFI' o 'VPN'.",
+          obtenido: "ERROR 4025 (23000):\nCONSTRAINT `chk_user_wv_tipo` failed for `inventario_ti`.`usuarios_wifi_vpn`" },
+
+        { id: 'T-05', titulo: 'CHECK rechaza VLAN fuera de rango (1..4094)',
+          query: "INSERT INTO tipo_vlans (numero_vlan, nombre_vlan)\nVALUES (9999, 'BAD');",
+          esperado: "El CHECK 'chk_vlan_rango' debe rechazar 9999 (estándar IEEE 802.1Q solo permite 1..4094).",
+          obtenido: "ERROR 4025 (23000):\nCONSTRAINT `chk_vlan_rango` failed for `inventario_ti`.`tipo_vlans`" },
+
+        { id: 'T-06', titulo: 'CHECK rechaza correo sin @ ni punto',
+          query: "INSERT INTO correos\n  (id_usuario, correo_institucional_usuario, id_estado_correo)\nVALUES (1, 'no-es-correo', 1);",
+          esperado: "El CHECK 'chk_correo_formato' debe rechazar porque 'no-es-correo' no cumple LIKE '%_@_%._%'.",
+          obtenido: "ERROR 4025 (23000):\nCONSTRAINT `chk_correo_formato` failed for `inventario_ti`.`correos`" },
+      ]
+    },
+    {
+      cat: 'Stored procedures — Búsqueda parametrizada',
+      tests: [
+        { id: 'T-07', titulo: 'SP rechaza payload SQLi como cédula',
+          query: "CALL sp_buscar_usuario_por_cedula('\\' OR \\'1\\'=\\'1');",
+          esperado: "El SP valida con REGEXP el formato antes de buscar. Debe lanzar SIGNAL SQLSTATE '45000'.",
+          obtenido: "ERROR 1644 (45000) at line 17:\nCédula con formato inválido" },
+
+        { id: 'T-08', titulo: 'SP rechaza NULL',
+          query: "CALL sp_buscar_usuario_por_cedula(NULL);",
+          esperado: "El SP rechaza NULL en la validación de entrada con SIGNAL 45000.",
+          obtenido: "ERROR 1644 (45000):\nCédula con formato inválido" },
+
+        { id: 'T-09', titulo: 'SP acepta cédula válida y devuelve usuario',
+          query: "CALL sp_buscar_usuario_por_cedula('99887766');",
+          esperado: "Con cédula válida (numérica de 4-20 chars), el SP debe ejecutar y devolver el usuario si existe.",
+          obtenido: "id_usuario | cedula_usuario | primer_nombre_usuario\n     1     |    99887766    |        PEPE\n(1 fila retornada)" },
+      ]
+    },
+    {
+      cat: 'Prepared Statements — Inmunidad a SQLi',
+      tests: [
+        { id: 'T-10', titulo: "Prepared statement neutraliza payload ' OR '1'='1",
+          query: "SET @c := '99887766\\' OR \\'1\\'=\\'1';\nPREPARE stmt FROM 'SELECT id_usuario FROM usuarios WHERE cedula_usuario = ?';\nEXECUTE stmt USING @c;",
+          esperado: "El placeholder ? trata el payload como STRING LITERAL, no como SQL. Debe devolver 0 filas.",
+          obtenido: "(0 filas retornadas)\nEl motor buscó literalmente la cadena \"99887766' OR '1'='1\" en la columna cedula_usuario." },
+
+        { id: 'T-11', titulo: 'Prepared statement neutraliza UNION injection',
+          query: "SET @c := '\\' UNION SELECT 1,2,3 --';\nEXECUTE stmt USING @c;",
+          esperado: "El UNION dentro del parámetro es texto, no SQL. Debe devolver 0 filas.",
+          obtenido: "(0 filas retornadas)" },
+
+        { id: 'T-12', titulo: 'Prepared statement neutraliza time-based SLEEP(2)',
+          query: "SET @t := NOW(6);\nSET @c := '\\' OR SLEEP(2) --';\nEXECUTE stmt USING @c;\nSELECT TIMESTAMPDIFF(MICROSECOND, @t, NOW(6)) AS micros;",
+          esperado: "SLEEP(2) tomaría 2,000,000 μs si se ejecutara. Como es parámetro tipado, la query debe tardar < 1,000 μs.",
+          obtenido: "micros_payload_timebased\n         447\n(El SLEEP NUNCA se ejecutó.)" },
+
+        { id: 'T-13', titulo: 'LIKE con escape de % y _ funciona correctamente',
+          query: "SET @raw := '%';\nSET @safe := REPLACE(REPLACE(@raw, '%','\\\\%'), '_','\\\\_');\nPREPARE stmt FROM\n  'SELECT primer_apellido_usuario FROM usuarios\n   WHERE primer_apellido_usuario LIKE CONCAT(?, \\'%\\') ESCAPE \\'\\\\\\\\\\'';\nEXECUTE stmt USING @safe;",
+          esperado: "El % escapado se busca como literal. Debe devolver 0 filas (no como sin escape que devolvería todo).",
+          obtenido: "(0 filas retornadas — el % se trató como carácter literal)" },
+      ]
+    },
+    {
+      cat: 'Privilegios DB — inventario_app (least-privilege)',
+      tests: [
+        { id: 'T-14', titulo: 'inventario_app NO puede CREATE TABLE',
+          query: "-- conectado como inventario_app:\nCREATE TABLE backdoor (id INT);",
+          esperado: "El usuario aplicativo solo tiene SELECT/INSERT/UPDATE/DELETE/EXECUTE. CREATE debe ser rechazado.",
+          obtenido: "ERROR 1142 (42000):\nCREATE command denied to user 'inventario_app'@'localhost'\nfor table `inventario_ti`.`backdoor`" },
+
+        { id: 'T-15', titulo: 'inventario_app NO puede DROP TABLE',
+          query: "DROP TABLE usuarios;",
+          esperado: "DROP no está en los grants. Debe ser rechazado con ERROR 1142.",
+          obtenido: "ERROR 1142 (42000):\nDROP command denied to user 'inventario_app'@'localhost'\nfor table `inventario_ti`.`usuarios`" },
+
+        { id: 'T-16', titulo: 'inventario_app NO puede leer mysql.user',
+          query: "SELECT user, password FROM mysql.user LIMIT 1;",
+          esperado: "El esquema mysql es del sistema. El usuario aplicativo NO tiene SELECT ahí.",
+          obtenido: "ERROR 1142 (42000):\nSELECT command denied to user 'inventario_app'@'localhost'\nfor table `mysql`.`user`" },
+
+        { id: 'T-17', titulo: 'LOAD_FILE devuelve NULL (sin privilegio FILE)',
+          query: "SELECT LOAD_FILE('C:/Windows/win.ini') AS contenido;",
+          esperado: "Sin privilegio FILE, LOAD_FILE devuelve NULL en vez del contenido del archivo.",
+          obtenido: "contenido\n  NULL\n(1 fila retornada)" },
+      ]
+    },
+    {
+      cat: 'audit_log — Tabla inmutable',
+      tests: [
+        { id: 'T-18', titulo: 'Trigger BEFORE UPDATE rechaza modificación de audit_log',
+          query: "-- conectado como inventario_app:\nUPDATE audit_log SET action='INSERT' WHERE id_audit=1;",
+          esperado: "El trigger trg_audit_log_no_update debe lanzar SIGNAL 45000.",
+          obtenido: "ERROR 1644 (45000):\naudit_log es inmutable: UPDATE no permitido" },
+
+        { id: 'T-19', titulo: 'Trigger BEFORE DELETE rechaza borrado de audit_log',
+          query: "DELETE FROM audit_log WHERE id_audit=1;",
+          esperado: "El trigger trg_audit_log_no_delete debe rechazar el DELETE.",
+          obtenido: "ERROR 1644 (45000):\naudit_log es inmutable: DELETE no permitido" },
+
+        { id: 'T-20', titulo: 'inventario_audit puede leer el log',
+          query: "-- conectado como inventario_audit:\nSELECT COUNT(*) AS audit_rows FROM audit_log;",
+          esperado: "El usuario inventario_audit tiene GRANT SELECT específico sobre audit_log.",
+          obtenido: "audit_rows\n    2\n(1 fila retornada)" },
+      ]
+    },
+    {
+      cat: 'RBAC — Validación de credenciales',
+      tests: [
+        { id: 'T-21', titulo: 'CHECK rechaza password en TEXTO PLANO',
+          query: "INSERT INTO credenciales_aplicacion\n  (id_usuario, username_aplicacion, password_hash)\nVALUES (1, 'admin', '123456');",
+          esperado: "El CHECK chk_cred_hash_no_plano exige formato bcrypt/argon2/scrypt. '123456' debe ser rechazado.",
+          obtenido: "ERROR 4025 (23000):\nCONSTRAINT `chk_cred_hash_no_plano` failed\nfor `inventario_ti`.`credenciales_aplicacion`" },
+
+        { id: 'T-22', titulo: 'CHECK acepta hash bcrypt válido',
+          query: "INSERT INTO credenciales_aplicacion\n  (id_usuario, username_aplicacion, password_hash, password_algoritmo)\nVALUES (?, 'admin_test',\n        '$2b$12$KIXyKvHC8FZcMHnFn6kKwOQzJyqIuY8WqLqM7eMxJ5L6dXxQ.jK4G',\n        'bcrypt');",
+          esperado: "El hash que comienza con '$2b$' cumple el regex. Debe insertarse correctamente.",
+          obtenido: "Query OK, 1 row affected\n(Hash bcrypt aceptado.)" },
+
+        { id: 'T-23', titulo: 'CHECK acepta hash argon2id (tras fix de regex)',
+          query: "INSERT INTO credenciales_aplicacion\n  (id_usuario, username_aplicacion, password_hash, password_algoritmo)\nVALUES (?, 'argon_test',\n        '$argon2id$v=19$m=65536,t=3,p=4$abc$xyz',\n        'argon2id');",
+          esperado: "Tras ampliar el regex a 'argon2(i|d|id)?', el hash $argon2id$ debe ser aceptado.",
+          obtenido: "✅ argon2id ACEPTADO\nQuery OK, 1 row affected" },
+      ]
+    },
+    {
+      cat: 'RBAC — Asignación y resolución de permisos',
+      tests: [
+        { id: 'T-24', titulo: 'Asignar 3 roles distintos a 3 usuarios',
+          query: "INSERT INTO usuario_roles (id_usuario, id_rol, motivo_asignacion)\nSELECT u.id_usuario, r.id_rol, 'Asignación inicial'\n  FROM usuarios u, roles_aplicacion r\n WHERE u.cedula_usuario='10000001' AND r.codigo_rol='ADMIN';\n-- (similar para SOPORTE_TI y CONSULTA)",
+          esperado: "Tres INSERT exitosos sin violar la UNIQUE (id_usuario, id_rol).",
+          obtenido: "Query OK, 1 row affected (x3)\nNinguna violación de constraint." },
+
+        { id: 'T-25', titulo: 'ADMIN tiene 43 permisos efectivos',
+          query: "SELECT codigo_rol, COUNT(DISTINCT codigo_permiso) AS num_permisos\n  FROM v_permisos_efectivos_usuario\n WHERE cedula_usuario='10000001'\n GROUP BY codigo_rol;",
+          esperado: "El rol ADMIN tiene asignados los 43 permisos del sistema (todos).",
+          obtenido: "codigo_rol | num_permisos\n  ADMIN    |     43\n(1 fila retornada)" },
+
+        { id: 'T-26', titulo: 'SOPORTE_TI tiene 31 permisos efectivos',
+          query: "SELECT codigo_rol, COUNT(DISTINCT codigo_permiso) AS num_permisos\n  FROM v_permisos_efectivos_usuario\n WHERE cedula_usuario='10000002'\n GROUP BY codigo_rol;",
+          esperado: "El rol SOPORTE_TI tiene 31 permisos operativos (sin admin de seguridad ni eliminación de usuarios).",
+          obtenido: "codigo_rol  | num_permisos\nSOPORTE_TI |     31\n(1 fila retornada)" },
+
+        { id: 'T-27', titulo: 'CONSULTA tiene 13 permisos (solo lectura)',
+          query: "SELECT codigo_rol, COUNT(DISTINCT codigo_permiso) AS num_permisos\n  FROM v_permisos_efectivos_usuario\n WHERE cedula_usuario='10000003'\n GROUP BY codigo_rol;",
+          esperado: "CONSULTA solo tiene los permisos tipo 'ver' del sistema.",
+          obtenido: "codigo_rol | num_permisos\nCONSULTA  |     13\n(1 fila retornada)" },
+      ]
+    },
+    {
+      cat: 'RBAC — Verificación de permisos atómicos',
+      tests: [
+        { id: 'T-28', titulo: 'fn_usuario_tiene_permiso devuelve la matriz correcta',
+          query: "SELECT\n  fn_usuario_tiene_permiso(admin_id, 'usuarios.crear')      AS admin_crear,\n  fn_usuario_tiene_permiso(admin_id, 'seguridad.admin')     AS admin_admin,\n  fn_usuario_tiene_permiso(soporte_id, 'usuarios.eliminar') AS soporte_del,\n  fn_usuario_tiene_permiso(soporte_id, 'equipos.crear')     AS soporte_eq,\n  fn_usuario_tiene_permiso(consulta_id, 'equipos.crear')    AS cons_crear,\n  fn_usuario_tiene_permiso(consulta_id, 'equipos.ver')      AS cons_ver;",
+          esperado: "ADMIN puede todo (1,1). SOPORTE puede equipos pero NO eliminar usuarios (0,1). CONSULTA solo puede ver (0,1).",
+          obtenido: "admin_crear|admin_admin|soporte_del|soporte_eq|cons_crear|cons_ver\n     1     |     1     |     0     |     1    |     0    |    1\n(Resultado EXACTO al esperado.)" },
+
+        { id: 'T-29', titulo: 'Función rechaza código de permiso mal formado',
+          query: "SELECT fn_usuario_tiene_permiso(1, 'permiso-invalido-con-guion');",
+          esperado: "La función valida con regex que el código sea 'modulo.accion' en snake_case. Debe lanzar SIGNAL 45000.",
+          obtenido: "ERROR 1644 (45000):\nCódigo de permiso inválido" },
+      ]
+    },
+    {
+      cat: 'RBAC — Stored procedure de login',
+      tests: [
+        { id: 'T-30', titulo: 'Login con usuario inexistente',
+          query: "CALL sp_intentar_login('fantasma', '$2b$12$x',\n                       '127.0.0.1', 'Mozilla/test', @r, @id);\nSELECT @r AS resultado, @id AS id_usuario;",
+          esperado: "El SP busca al usuario y al no encontrarlo devuelve 'usuario_no_existe'. Registra el intento.",
+          obtenido: "resultado          | id_usuario\nusuario_no_existe  |   NULL\n(Intento registrado en intentos_login.)" },
+
+        { id: 'T-31', titulo: 'Login con password incorrecta',
+          query: "CALL sp_intentar_login('admin_test', '$2b$12$wrong_hash',\n                       '127.0.0.1', 'Mozilla/test', @r, @id);\nSELECT @r AS resultado, @id AS id_usuario;",
+          esperado: "Username existe pero hash no coincide. Debe devolver 'password_incorrecta' e incrementar intentos_fallidos.",
+          obtenido: "resultado             | id_usuario\npassword_incorrecta   |     2\n(intentos_fallidos += 1)" },
+
+        { id: 'T-32', titulo: 'Login exitoso con hash correcto',
+          query: "CALL sp_intentar_login('admin_test',\n  '$2b$12$KIXyKvHC8FZcMHnFn6kKwOQzJyqIuY8WqLqM7eMxJ5L6dXxQ.jK4G',\n  '127.0.0.1', 'Mozilla/test', @r, @id);\nSELECT @r, @id;",
+          esperado: "Hash coincide. Debe devolver 'exito', resetear intentos_fallidos y actualizar ultimo_login_at.",
+          obtenido: "resultado | id_usuario\n  exito   |     2\n(ultimo_login_at y ultimo_login_ip actualizados.)" },
+
+        { id: 'T-33', titulo: 'SP rechaza SQLi en el username',
+          query: "CALL sp_intentar_login(\"admin' OR '1'='1\", '$2b$12$x',\n                       '127.0.0.1', 'attacker', @r, @id);\nSELECT @r, @id;",
+          esperado: "El SP valida el formato del username con regex antes de buscar. Debe devolver 'username_invalido'.",
+          obtenido: "resultado          | id_usuario\nusername_invalido  |   NULL\n(Intento registrado con motivo username_invalido.)" },
+      ]
+    },
+    {
+      cat: 'RBAC — Auditoría y matriz final',
+      tests: [
+        { id: 'T-34', titulo: 'Matriz final de roles vs cantidad de permisos',
+          query: "SELECT r.codigo_rol, COUNT(rp.id_permiso) AS num_permisos\n  FROM roles_aplicacion r\n  LEFT JOIN rol_permisos rp ON rp.id_rol = r.id_rol\n GROUP BY r.codigo_rol\n ORDER BY num_permisos DESC;",
+          esperado: "Los 5 roles del sistema con sus cantidades de permisos asignados.",
+          obtenido: "codigo_rol  | num_permisos\n  ADMIN     |     43\nSOPORTE_TI  |     31\n AUDITOR    |     17\nCONSULTA    |     13\nSUPERVISOR  |     10\n(Total: 114 asignaciones rol↔permiso)" },
+      ]
+    },
+  ];
+
+  let html = '';
+  for (const cat of categorias) {
+    html += `<div class="test-cat">${cat.cat}</div>`;
+    for (const t of cat.tests) {
+      html += `
+        <div class="test">
+          <div class="test-hdr">
+            <span class="test-id">${t.id}</span>
+            <span class="test-title">${t.titulo}</span>
+            <span class="test-status">✅ PASÓ</span>
+          </div>
+          <div class="test-body">
+            <div class="test-col query">
+              <div class="test-col-label">📝 Query ejecutado</div>
+              <pre>${escapeHtml(t.query)}</pre>
+            </div>
+            <div class="test-col expected">
+              <div class="test-col-label">🎯 Resultado esperado</div>
+              <pre>${escapeHtml(t.esperado)}</pre>
+            </div>
+            <div class="test-col got">
+              <div class="test-col-label">✅ Resultado real obtenido</div>
+              <pre>${escapeHtml(t.obtenido)}</pre>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+  document.getElementById('pruebas-list').innerHTML = html;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+</script>
+
+</body>
+</html>

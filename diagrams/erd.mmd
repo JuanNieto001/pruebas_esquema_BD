@@ -1,0 +1,92 @@
+%% =====================================================================
+%% ERD - Inventario TI (Gobernación) - Diagrama Entidad-Relación completo
+%% Render: VSCode + extensión Mermaid, o https://mermaid.live
+%% =====================================================================
+erDiagram
+
+    %% ---- Catálogos de estado ----
+    estado_usuario              ||--o{ usuarios                    : "clasifica"
+    estado_correo               ||--o{ correos                     : "clasifica"
+    estado_alerta               ||--o{ alertas_contrato            : "clasifica"
+    estado_acceso_red           ||--o{ usuarios_wifi_vpn           : "clasifica"
+    estado_acceso_red           ||--o{ acceso_red                  : "clasifica"
+    estado_cuenta_fileserver    ||--o{ cuentas_fileserver          : "clasifica"
+    estado_licencia_asignada    ||--o{ correo_licencias            : "clasifica"
+    estado_licencia_asignada    ||--o{ usuario_licencias_global    : "clasifica"
+    resultado_revision          ||--o{ evaluaciones_equipo         : "resultado"
+    resultado_revision          ||--o{ antivirus_equipo            : "resultado"
+    resultado_revision          ||--o{ validacion_antivirus        : "resultado"
+    estado_actualizacion_so     ||--o{ equipos                     : "estado SO"
+    estado_actualizacion_so     ||--o{ revisiones_so_equipo        : "estado SO"
+    clasificacion_version_so    ||--o{ versiones_sistema_operativo : "clasifica"
+    estado_conexion             ||--o{ conexiones                  : "clasifica"
+    estado_equipo               ||--o{ equipos                     : "estado equipo"
+    estado_equipo               ||--o{ evaluaciones_equipo         : "estado evaluado"
+
+    %% ---- Organización ----
+    secretarias       ||--o{ unidades       : "agrupa"
+    unidades          ||--o{ ubicaciones    : "contiene"
+    unidades          ||--o{ usuarios       : "pertenece"
+    tipo_vinculacion  ||--o{ usuarios       : "vinculacion"
+
+    %% ---- Contratos y alertas ----
+    usuarios            ||--o{ contratos_usuario     : "contratista"
+    usuarios            ||--o{ contratos_usuario     : "supervisor"
+    contratos_usuario   ||--o{ alertas_contrato      : "genera"
+    usuarios            ||--o{ alertas_contrato      : "recibe"
+
+    %% ---- Salida y eliminación ----
+    usuarios                     ||--|| usuarios_salida_temporal       : "snapshot"
+    usuarios_salida_temporal     ||--|| usuarios_eliminados            : "depura a"
+    usuarios_eliminados          ||--o{ usuarios_eliminados_contratos  : "historico"
+
+    %% ---- Equipos ----
+    tipo_dispositivo             ||--o{ equipos               : "tipo"
+    tipo_propiedad               ||--o{ equipos               : "propiedad"
+    ubicaciones                  ||--o{ equipos               : "ubicado"
+    usuarios                     ||--o{ equipos               : "usa (opcional)"
+    sistemas_operativos          ||--o{ versiones_sistema_operativo : "tiene"
+    versiones_sistema_operativo  ||--o{ equipos               : "instalado"
+    versiones_sistema_operativo  ||--o{ revisiones_so_equipo  : "detectada"
+    equipos                      ||--o{ revisiones_so_equipo  : "historial"
+    equipos                      ||--|| datos_internos_equipo : "1:1"
+    equipos                      ||--|| mac_equipos           : "1:1"
+    equipos                      ||--o{ evaluaciones_equipo   : "historial"
+    equipos                      ||--o{ soporte               : "historial"
+    usuarios                     ||--o{ soporte               : "tecnico"
+
+    %% ---- Antivirus ----
+    antivirus                  ||--o{ antivirus_equipo     : "instalado"
+    tipo_origen_antivirus      ||--o{ antivirus_equipo     : "origen"
+    equipos                    ||--o{ antivirus_equipo     : "tiene"
+    antivirus_equipo           ||--o{ validacion_antivirus : "valida"
+
+    %% ---- Correos y licencias ----
+    usuarios                ||--|| correos              : "1:1"
+    correos                 ||--o{ correo_licencias     : "asignadas"
+    tipo_licencia_correo    ||--o{ correo_licencias     : "tipo"
+    tipo_licencia_global    ||--o{ licencias_globales   : "tipo"
+    licencias_globales      ||--o{ usuario_licencias_global : "bolsa"
+    usuarios                ||--o{ usuario_licencias_global : "asignadas"
+    equipos                 ||--o{ usuario_licencias_global : "atadas (opcional)"
+
+    %% ---- FileServer ----
+    usuarios ||--o{ cuentas_fileserver : "cuentas"
+
+    %% ---- WiFi/VPN ----
+    grupo_wifi_vpn          ||--o{ usuarios_wifi_vpn : "agrupa"
+    usuarios                ||--o{ usuarios_wifi_vpn : "tiene"
+    usuarios_wifi_vpn       ||--o{ acceso_red        : "acceso"
+    equipos                 ||--o{ acceso_red        : "autorizado"
+    mac_equipos             ||--o{ acceso_red        : "identifica"
+
+    %% ---- Red física/lógica ----
+    ubicaciones      ||--o{ racks                 : "ubica"
+    racks            ||--o{ switches              : "monta"
+    racks            ||--o{ patch_panels          : "monta"
+    patch_panels     ||--o{ puertos_patch_panel   : "tiene"
+    switches         ||--o{ puertos_switch        : "tiene"
+    puertos_switch   ||--o{ conexiones            : "usa"
+    equipos          ||--o{ conexiones            : "conecta"
+    mac_equipos      ||--o{ conexiones            : "identifica"
+    tipo_vlans       ||--o{ conexiones            : "VLAN"
